@@ -123,6 +123,8 @@ pub(super) struct GroupMember<'c> {
     known: KnownFirmness,
     picks: Picks,
     held: Option<Rc<HeldColumn>>,
+    /// The stream of its one generator, when it has one.
+    stream_id: String,
     /// The last cell asked for: a cell is drawn again many times.
     last: RefCell<Option<(usize, Rc<Stance<'c>>)>>,
 }
@@ -154,13 +156,13 @@ pub(super) fn group_members<'c>(
             .dealt_whole_run(distinct_shares::in_uniq_group(config, &spec.name));
         stream.one_row = one_row;
         let pick = distinct_shares::pick_deck_of(spec)?;
-        let held = match distinct_shares::own_gen_of(spec) {
+        let (held, stream_id) = match distinct_shares::own_gen_of(spec) {
             Some((gen, id)) => {
                 let mut own = Stream::with_rows(&config.seed, &id, rows);
                 own.one_row = one_row;
-                HeldColumn::of(gen, own, filled, env)?
+                (HeldColumn::of(gen, own, filled, env)?, id)
             }
-            None => None,
+            None => (None, String::new()),
         };
         members.push(GroupMember {
             spec,
@@ -171,6 +173,7 @@ pub(super) fn group_members<'c>(
             known: KnownFirmness::default(),
             picks: Picks::of(pick, filled, &stream, &env.joint_decks.borrow())?,
             held,
+            stream_id,
             last: RefCell::new(None),
         });
     }
@@ -191,7 +194,8 @@ impl<'c> GroupMember<'c> {
             Some(dealt) => Some(parts_of_cell(self.spec, dealt, &subject, &self.known, env)?),
             None => None,
         };
-        let own = self.places[row].map(|place| dealt_at(&self.picks, self.held.as_ref(), place));
+        let id = &self.stream_id;
+        let own = self.places[row].map(|at| dealt_at(&self.picks, self.held.as_ref(), id, at, env));
         let own = own.unwrap_or_default();
         let stance = Rc::new(Stance::of(self.spec, &self.stands, own, cell, subject));
         *self.last.borrow_mut() = Some((row, stance.clone()));
@@ -233,10 +237,19 @@ pub(super) struct RecordField<'f> {
 }
 
 /// What the cell at a place of a column was dealt before anything in it was drawn.
-fn dealt_at(picks: &Picks, held: Option<&Rc<HeldColumn>>, place: usize) -> Dealt {
+fn dealt_at(
+    picks: &Picks,
+    held: Option<&Rc<HeldColumn>>,
+    stream_id: &str,
+    place: usize,
+    env: &Env,
+) -> Dealt {
+    let at = |column: &Rc<HeldColumn>| {
+        HeldAt::Place(column.clone(), place, env.was_eligible(stream_id, place))
+    };
     Dealt {
         pick: picks.at(place),
-        held: held.map(|column| HeldAt::Place(column.clone(), place)),
+        held: held.map(at),
     }
 }
 
@@ -263,15 +276,15 @@ impl<'f> RecordField<'f> {
     }
 
     /// The most a redraw of the cell of the `k`-th row can keep.
-    pub fn keeps(&self, k: usize) -> Keep {
-        match self.dealt(k).any() {
+    pub fn keeps(&self, k: usize, env: &Env) -> Keep {
+        match self.dealt(k, env).any() {
             true => Keep::Pick,
             false => Keep::Nothing,
         }
     }
 
-    fn dealt(&self, k: usize) -> Dealt {
-        dealt_at(&self.picks, self.held.as_ref(), k)
+    fn dealt(&self, k: usize, env: &Env) -> Dealt {
+        dealt_at(&self.picks, self.held.as_ref(), &self.id, k, env)
     }
 
     /// As [`GroupMember::redraw`], for the `k`-th row the record has.
@@ -285,11 +298,11 @@ impl<'f> RecordField<'f> {
         };
         let kept = match keep {
             Keep::Nothing => Dealt::default(),
-            _ => self.dealt(k),
+            _ => self.dealt(k, env),
         };
         let mut own = Vec::new();
         let gen = &self.field.gen;
-        let (value, _) = cell.keeping(gen, &kept, &mut cell.generator(), Some(&mut own))?;
+        let value = cell.keeping(gen, &kept, &mut cell.generator(), Some(&mut own))?;
         Ok(Drawn {
             value,
             instant: instants::only(&own),
@@ -375,7 +388,7 @@ impl UniqCells for RecordCells<'_, '_, '_> {
     }
 
     fn kept(&self, m: usize, k: usize) -> EngineResult<Kept> {
-        Ok(Kept::whole(self.fields[m].dealt(k).kept()))
+        Ok(Kept::whole(self.fields[m].dealt(k, self.env).kept()))
     }
 
     fn redraw(&self, m: usize, k: usize, attempt: usize) -> EngineResult<Option<Drawn>> {

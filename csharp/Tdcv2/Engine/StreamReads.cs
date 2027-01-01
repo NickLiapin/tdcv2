@@ -25,7 +25,7 @@ public sealed partial class StreamEngine
     /// A settled cell is worked out from all the members, so a member that read a settled one would
     /// wait for itself.
     /// </remarks>
-    private sealed class Reads
+    internal sealed class Reads
     {
         private readonly StreamEngine _engine;
         private readonly Dictionary<string, Fellow>? _before;

@@ -294,45 +294,39 @@ fn redraw_fresh(
     Ok((None, ATTEMPTS))
 }
 
-/// Ask `draw` for an element that is not already in `seen`, and say WHICH sub-stream won.
+/// Draw an element of a list again until its text is not among `texts`; the answer carries whatever
+/// else the redraw says of the element.
 ///
-/// A drawn generator has no pool to draw down, so `distinct` is rejection sampling. `draw` receives
-/// the sub-stream suffix: empty for the first attempt (so a config WITHOUT `distinct` reads the
-/// very same stream), then `r1`, `r2` and so on. An element `missing=` blanked is not a value: it
-/// repeats freely, and is no answer to a collision.
+/// A drawn generator has no pool to draw down, so `distinct` is rejection sampling. `redraw`
+/// receives the name of the sub-stream to draw on: `r1`, `r2` and so on. The first draw was made on
+/// the element's own stream, so a config WITHOUT `distinct` reads the very same one. `values` is how
+/// many of the texts are values: a blank is none, and may repeat.
 ///
 /// Exhausting the tries is an error rather than a duplicate or a short list. `regex="[01]"` under
 /// `repeat="5"` cannot be satisfied by anything, and saying so is the entire point of the attribute.
-///
-/// The anomaly flag needs the sub-stream. A flag is resolved by re-running the element's draw and
-/// asking whether it spiked — and under `distinct` the value that survived may have come from `r3`
-/// rather than the first attempt. Resolving the flag on the first attempt would describe a value
-/// that was thrown away: the list would say `false` beside a number that plainly spiked, which is
-/// worse than no flag at all.
-pub fn redraw_until_fresh_at(
-    seen: &[String],
+pub fn fresh_element<T>(
+    texts: &[String],
+    values: usize,
     gen_type: &str,
-    missed: &MissingText,
-    mut draw: impl FnMut(&str) -> EngineResult<String>,
-) -> EngineResult<(String, String)> {
-    let first = draw("")?;
-    if missed.is(&first) || !seen.contains(&first) {
-        return Ok((first, String::new()));
-    }
+    mut redraw: impl FnMut(&str) -> EngineResult<(String, T)>,
+) -> EngineResult<(String, T)> {
+    let mut last = None;
     let again = |n: usize| -> EngineResult<Drawn> {
+        let (value, beside) = redraw(&format!("r{n}"))?;
+        last = Some(beside);
         Ok(Drawn {
-            value: draw(&format!("r{n}"))?,
+            value,
             ..Drawn::default()
         })
     };
-    let (drawn, attempt) = redraw_fresh(seen, missed, DISTINCT_MAX_TRIES, None, again)?;
-    let Some(drawn) = drawn else {
-        let held = seen.iter().filter(|text| !missed.is(text)).count();
-        return Err(EngineError::Invalid(format!(
+    let nothing = MissingText::default();
+    let (drawn, tries) = redraw_fresh(texts, &nothing, DISTINCT_MAX_TRIES, None, again)?;
+    match drawn.map(|drawn| drawn.value).zip(last) {
+        Some(fresh) => Ok(fresh),
+        None => Err(EngineError::Invalid(format!(
             "repeat with distinct=\"true\" could not find {} different values for <gen \
-             type=\"{gen_type}\"> after {attempt} tries — the generator does not produce that many",
-            held + 1
-        )));
-    };
-    Ok((drawn.value, format!("r{attempt}")))
+             type=\"{gen_type}\"> after {tries} tries — the generator does not produce that many",
+            values + 1
+        ))),
+    }
 }

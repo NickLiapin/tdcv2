@@ -52,9 +52,9 @@ values (0 to 1) that become outliers. The size of each spike is `anomaly_factor`
 <gen type="number" distribution="normal" mean="50" sd="3" anomaly="0.15" anomaly_factor="8"/>
 ```
 
-About 15% of the values get multiplied by 8 — normal readings sit near `50`, the
-outliers land near `400`. An outlier is exactly the base value **multiplied** by the
-factor. It works on **plain decimals only**: an optional minus sign, the digits `0`–`9`,
+Exactly 15% of the values get multiplied by 8, 15 rows in every 100: normal readings sit
+near `50`, the outliers land near `400`. An outlier is exactly the base value
+**multiplied** by the factor. It works on **plain decimals only**: an optional minus sign, the digits `0`–`9`,
 and an optional fraction, such as `48`, `-12` or `3.50`. Every other value passes
 through unchanged, and a list with no plain decimal at all is refused outright
 (`TDC243`) rather than decorated with an attribute that could never fire (see
@@ -92,20 +92,20 @@ obvious: it's the same number, times the factor.
 clean=50 | dirty=50
 clean=46 | dirty=460
 clean=52 | dirty=52
-clean=49 | dirty=49
-clean=51 | dirty=510
-clean=47 | dirty=47
+clean=49 | dirty=490
+clean=51 | dirty=51
+clean=47 | dirty=470
 clean=53 | dirty=53
 clean=50 | dirty=50
-clean=48 | dirty=480
+clean=48 | dirty=48
 clean=52 | dirty=52
 clean=49 | dirty=49`}
 </Terminal>
 
-Three rows spiked: `46 → 460`, `51 → 510`, `48 → 480` — exactly ×10. No "← outlier"
+Three rows spiked: `46 → 460`, `49 → 490`, `47 → 470` — exactly ×10. No "← outlier"
 annotations needed: the reference is on the left, the spike is on the right, and the
-difference speaks for itself. On 12 rows at `anomaly="0.3"` this run produced 3
-spikes (the rate is random, and on a small sample the spread is wide).
+difference speaks for itself. `anomaly="0.3"` is 3 spikes in every 10 rows; the last two
+rows here begin the next ten.
 
 **Why/when.** This side-by-side is the fastest way to sanity-check that `anomaly` is
 doing what you think before you scale up to a real dataset.
@@ -130,20 +130,20 @@ fixed, **the same rows spike** every time — only their height changes.
 {`factor=5    factor=10    factor=20
 240         480          960
 50          50           50
-230         460          920
+46          46           46
 52          52           52
 49          49           49
-51          51           51
+255         510          1020
 235         470          940
-265         530          1060
+53          53           53
 50          50           50
 48          48           48
 52          52           52
 245         490          980`}
 </Terminal>
 
-The base on row 8 is `53`: `53×5=265`, `53×10=530`, `53×20=1060`. The outlier rows
-(1, 3, 7, 8, 12) are identical across all three columns — `anomaly_factor` controls
+The base on row 6 is `51`: `51×5=255`, `51×10=510`, `51×20=1020`. The outlier rows
+(1, 6, 7, 12) are identical across all three columns — `anomaly_factor` controls
 only the **height**, never **which** rows spike. (Which rows spike depends on the
 `seed` and the sequence **name** — rename the sequence and the spikes move.)
 
@@ -178,36 +178,36 @@ land, delivering less than the rate it was given. In `number` every value is a n
 by construction, so the rate asked for is the rate delivered.
 
 <Terminal title="tdcv2 rate.tdc (20 rows)">
-{`rate 0.1: 500   rate 0.5:  50
+{`rate 0.1:  50   rate 0.5: 500
+rate 0.1:  50   rate 0.5:  50
 rate 0.1:  50   rate 0.5: 500
 rate 0.1:  50   rate 0.5: 500
+rate 0.1:  50   rate 0.5:  50
 rate 0.1:  50   rate 0.5: 500
 rate 0.1:  50   rate 0.5: 500
-rate 0.1:  50   rate 0.5:  50
-rate 0.1:  50   rate 0.5:  50
-rate 0.1:  50   rate 0.5:  50
-rate 0.1:  50   rate 0.5:  50
-rate 0.1:  50   rate 0.5:  50
-rate 0.1: 500   rate 0.5: 500
-rate 0.1:  50   rate 0.5: 500
-rate 0.1:  50   rate 0.5:  50
-rate 0.1: 500   rate 0.5: 500
 rate 0.1: 500   rate 0.5:  50
 rate 0.1:  50   rate 0.5:  50
 rate 0.1:  50   rate 0.5:  50
+rate 0.1:  50   rate 0.5:  50
+rate 0.1:  50   rate 0.5:  50
+rate 0.1:  50   rate 0.5: 500
+rate 0.1:  50   rate 0.5: 500
+rate 0.1:  50   rate 0.5:  50
 rate 0.1: 500   rate 0.5: 500
 rate 0.1:  50   rate 0.5:  50
+rate 0.1:  50   rate 0.5:  50
+rate 0.1:  50   rate 0.5: 500
 rate 0.1:  50   rate 0.5: 500`}
 </Terminal>
 
-The left column spiked 5 times out of 20, the right one 9 — a higher rate means
-denser outliers.
+The left column spiked 2 times out of 20, the right one 10: exactly the rates asked for.
 
-Twenty rows is a small sample, and it shows: 5 and 9 against the 0.1 and 0.5 that were
-asked for. The rate is a probability per row, not a quota, so a short run wobbles around
-it and a long one settles on it — the same config over 4,000 rows measures 10.2% and
-50.1%. Expect your own twenty rows to look different from these; that is the rate
-working, not failing.
+The rate is dealt the way [`percent=`](../core-concepts/determinism.mdx) is, not tossed for
+each row: `0.1` is 1 spike in every 10 rows, `0.05` is 5 in every 100, and only the order
+inside is random. A run that stops partway through a hundred is a row or two away from the
+rate. In a column with `parent=`, or in a `<case>`, the rate is counted over the rows that
+reach it, and in a column with [`repeat=`](../constructs/multiple-values.mdx) over the
+elements of the lists. A value that cannot spike, such as a word, still takes its turn.
 
 `anomaly` combines with a range, a [distribution](../generators/number.mdx), and
 [`missing`](../generators/overview.mdx). Columns that are computed or picked whole refuse it
@@ -237,17 +237,17 @@ rows that spiked:
 ```
 
 <Terminal title="tdcv2 labeled.tdc">
-{`360,true
+{`45,false
 48,false
 49,false
-51,false
+408,true
 52,false
 52,false
 47,false
 49,false`}
 </Terminal>
 
-`360` (≈ 45 × 8) is marked `true`; the ordinary readings are `false`. The flag is
+`408` (51 × 8) is marked `true`; the ordinary readings are `false`. The flag is
 computed from the **same** decision as the spike itself, so the two can never
 disagree — and this holds in every engine, at any volume.
 
@@ -273,12 +273,12 @@ flag says whether element _k_ of the value was spiked.
 
 <Terminal title="tdcv2 amounts.tdc">
 {`20,20,100 | false,false,true
-200,2000,20 | false,true,false
-2000,10,10 | true,false,false
+2000,200,20 | true,false,false
+200,10,100 | false,false,true
 10,2000,200 | false,true,true`}
 </Terminal>
 
-On row 2, the first `200` was drawn as it is; the `200` on row 4 is a spiked `20`. Only the
+On row 2, `200` was drawn as it is; the `200` on row 4 is a spiked `20`. Only the
 flag tells them apart. The list form holds for every repeating column: a
 text list, a pack, a file, or a drawn value. Before 0.6.0, a repeating text, pack, or file
 column printed no flag on the in-memory engine and a single `false` on the streaming
@@ -294,12 +294,13 @@ built-ins):
 ```
 
 <Terminal title="tdcv2 outliers-only.tdc (20 readings)">
-{`outlier: 360
-outlier: 392
-outlier: 400`}
+{`outlier: 408
+outlier: 384
+outlier: 360
+outlier: 392`}
 </Terminal>
 
-Out of 20 readings, 3 came through as anomalies — a ready-made labeled dataset for
+`anomaly="0.2"` over 20 readings gives exactly 4 anomalies — a ready-made labeled dataset for
 scoring a detector's precision and recall.
 
 **Why/when.** Any time you need to _measure_ a detector, not just feed it.

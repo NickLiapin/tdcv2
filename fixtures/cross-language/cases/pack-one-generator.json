@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "name": "a-pack-of-one-generator",
+      "description": "A pack whose body is one generator prints it with its own `mask=`, `case=` and `repeat=`, as a column of a config does.",
+      "dataPath": "data",
+      "config": "<tdc><env count=\"6\" seed=\"one\" local=\"en\"><sequence name=\"N\"><gen type=\"template\" value=\"common.demo.one_masked_number\"/></sequence><sequence name=\"W\"><gen type=\"template\" value=\"common.demo.one_upper_word\"/></sequence><sequence name=\"L\"><gen type=\"template\" value=\"common.demo.one_masked_list\"/></sequence><sequence name=\"R\"><gen type=\"template\" value=\"common.demo.one_masked_number\" repeat=\"2\" separator=\"+\"/></sequence><mix name=\"M\" percent=\"50,50\"><case><gen type=\"template\" value=\"common.demo.one_upper_word\"/></case><case><gen type=\"template\" value=\"common.demo.one_masked_number\"/></case></mix></env><block><line><data>${{N}}|${{W}}|${{L}}|${{R}}|${{M}}</data></line></block></tdc>",
+      "expected": [
+        "(225)|EWBW|#6-#4|(602)+(320)|(758)",
+        "(621)|JDTD|#3-#5|(259)+(637)|(536)",
+        "(241)|DYVU|#3-#1|(365)+(747)|(576)",
+        "(709)|QVTA|#6-#6-#5|(572)+(235)|LHNR",
+        "(574)|ZZRX|#1-#4|(521)+(620)|WGRE",
+        "(300)|EZRN|#7-#5-#5|(335)+(469)|XMAL"
+      ]
+    }
+  ]
+}

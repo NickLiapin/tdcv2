@@ -1,10 +1,10 @@
 package io.github.nickliapin.tdc.engine;
 
-import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.distribution.Tally;
 import io.github.nickliapin.tdc.engine.StreamDomain.Domain;
 import io.github.nickliapin.tdc.engine.StreamDomain.ParentCapable;
 import io.github.nickliapin.tdc.engine.StreamDomain.Partition;
+import io.github.nickliapin.tdc.engine.StreamModifiers.RawColumn;
 import io.github.nickliapin.tdc.format.Interpolate;
 import io.github.nickliapin.tdc.generators.Repeat;
 import io.github.nickliapin.tdc.model.Config;
@@ -17,7 +17,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
-import java.util.function.IntFunction;
 import java.util.function.IntUnaryOperator;
 import java.util.function.ToIntFunction;
 
@@ -224,13 +223,13 @@ final class DynamicTemplate {
 
   /** Builds the rows of one address, given the stream they are drawn on. */
   interface PartBuilder {
-    StreamEngine.Built build(String streamId, Config.Gen gen, Domain rows);
+    RawColumn build(String streamId, Config.Gen gen, Domain rows);
   }
 
   /**
    * The column for the streaming engines. An address is built when the first row that reads it is.
    */
-  static StreamEngine.Built streamed(
+  static RawColumn streamed(
       String streamId,
       Config.Gen gen,
       Domain domain,
@@ -254,30 +253,23 @@ final class DynamicTemplate {
               : StreamDomain.countedPartition(addressAt, 1, count, domain.wholeRun());
     }
     Parts parts = new Parts(streamId, addresses, rows, buildPart);
-    String name = Whitespace.trim(gen.attr("anomaly_flag", ""));
-    StreamEngine.Built built =
-        new StreamEngine.Built(
+    if (repeat != null) {
+      return RawColumn.ofLists(
+          row -> {
+            RawColumn part = parts.at(row);
+            return part == null ? null : part.listAt().apply(row);
+          });
+    }
+    return RawColumn.of(
             row -> {
-              StreamEngine.Built part = parts.at(row);
+              RawColumn part = parts.at(row);
               return part == null ? null : part.column().valueAt(row);
-            },
-            null,
-            name.isEmpty() ? null : name,
-            name.isEmpty()
-                ? null
-                : row -> {
-                  StreamEngine.Built part = parts.at(row);
-                  if (part == null) {
-                    return null;
-                  }
-                  return part.flag() == null ? "false" : part.flag().valueAt(row);
-                });
-    IntFunction<Long> dates =
-        row -> {
-          StreamEngine.Built part = parts.at(row);
-          return part == null || part.dates() == null ? null : part.dates().apply(row);
-        };
-    return built.datedBy(dates);
+            })
+        .datedBy(
+            row -> {
+              RawColumn part = parts.at(row);
+              return part == null || part.dates() == null ? null : part.dates().apply(row);
+            });
   }
 
   /** The columns of the addresses met so far, each built once. */
@@ -286,7 +278,7 @@ final class DynamicTemplate {
     private final Addresses addresses;
     private final Partition rows;
     private final PartBuilder buildPart;
-    private final List<StreamEngine.Built> built = new ArrayList<>();
+    private final List<RawColumn> built = new ArrayList<>();
 
     /**
      * The first row of each address, {@link StreamDomain#NONE} where it is not known. A run read
@@ -305,7 +297,7 @@ final class DynamicTemplate {
     }
 
     /** The column row {@code row} is read from, or null for a row outside the domain. */
-    synchronized StreamEngine.Built at(int row) {
+    synchronized RawColumn at(int row) {
       if (row == next) {
         meetNext();
       }
@@ -316,7 +308,7 @@ final class DynamicTemplate {
       while (built.size() <= part) {
         built.add(null);
       }
-      StreamEngine.Built found = built.get(part);
+      RawColumn found = built.get(part);
       if (found == null) {
         found =
             buildPart.build(

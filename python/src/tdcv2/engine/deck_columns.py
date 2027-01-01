@@ -8,7 +8,6 @@ the deck's consumers, not the builder's control flow.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -30,11 +29,6 @@ def counter_values(gen: Gen, count: int) -> list[str]:
     return counter.generate(gen.attrs, count, ascending=gen.type != "decrement")
 
 
-#: Builds ONE value of a gen for one row — the caller's own column builder, handed in so this
-#: module does not import the builder it is part of. The list receives the row's anomaly flag.
-OneValue = Callable[["Gen", "_Run", list[bool]], str]
-
-
 def number_length_choices_of(gen: Gen) -> list[number.LengthChoice] | None:
     """The length groups of ``<gen type="number" length="A,B-C" percent="…">``, or ``None``.
 
@@ -51,7 +45,6 @@ def number_length_values(
     lengths: list[number.LengthChoice],
     count: int,
     run: _Run,
-    one: OneValue,
 ) -> list[str]:
     """``<gen type="number" length="2,10-12" percent="85,15">``: the length GROUP is dealt from a
     deck, the digits are the row's own draw.
@@ -61,11 +54,9 @@ def number_length_values(
     same one-row build the streaming engine runs on the gen pinned to that group. Without a
     column of its own (an inline build), the key comes from the PRNG and the digits follow it in
     order.
-
-    The digits come back bare: ``anomaly=``, ``missing=``, ``mask=`` and ``case=`` are the
-    caller's, applied once over the column (see ``number.pin_length``).
     """
     from ..model import Gen as GenType
+    from .memory import one_value
 
     seed, stream_id = per_row.layout_draws(run, count, run.prng)
     dealt = per_row.layout_deck(
@@ -78,7 +69,7 @@ def number_length_values(
     out: list[str] = []
     for i in range(count):
         group = lengths[deck.category_at(dealt, i)]
-        pinned = GenType(gen.type, number.pin_length(gen.attrs, group))
+        pinned = GenType(gen.type, number.with_length(gen.attrs, group))
         if keyed:
             row = per_row.absolute_row(run, i)
             one_run = replace(
@@ -89,8 +80,7 @@ def number_length_values(
             )
         else:
             one_run = replace(run, per_row=True)
-        # The pinned gen carries no modifiers, so this build has no flag to report.
-        out.append(one(pinned, one_run, [False]))
+        out.append(one_value(pinned, one_run))
     return out
 
 

@@ -115,29 +115,6 @@ PER_ROW_TYPES = frozenset(
     {"number", "regex", "symbol", "date", "template", "file", "advanced_regex"}
 )
 
-#: Types the streaming engine builds INLINE — it reads the row's position rather than
-#: deriving a value from the row — and whose ``anomaly=``/``missing=`` draws it therefore
-#: takes from dedicated ``#anom`` and ``#miss`` streams instead of from the generator's own.
-INLINE_ANOMALY_TYPES = frozenset({"text", "increment", "decrement", "timeseries", "pattern"})
-
-
-def keys_modifier_draws(gen_type: str | None, run: _Run) -> bool:
-    """Whether this build takes its ``anomaly=``/``missing=`` draws off the column's ``#anom``
-    and ``#miss`` streams, keyed by the row, rather than off the PRNG it was handed.
-
-    The inline types always do. So does every column built WHOLE — a pack, a file, a share
-    declared inside a pack body, a number's length groups, a walk in order — because the
-    streaming engines lay those out and then apply both modifiers on the keyed streams, a row at
-    a time. Only a one-row build draws them off its own PRNG: that PRNG is the row's seekable
-    stream, which is exactly what the streaming engines hand the same build.
-
-    An http column is the exception that is not laid out: the streaming engines resolve it a
-    row at a time through the one-row build, so its modifiers follow that build's stream.
-    """
-    if gen_type in INLINE_ANOMALY_TYPES:
-        return True
-    return not run.per_row and gen_type != "http"
-
 
 def weighted_template_pack(gen: Gen, run: _Run) -> tuple[list[str], list[int]] | None:
     """A ``<gen type="template">`` pointing at a pack that carries its own weights, as the values

@@ -4,16 +4,15 @@ Real data has holes and it has values nobody expected. A dataset that has neithe
 dataset to test against: the code that trips over an empty field or a price a thousand times too
 large is exactly the code worth exercising.
 
-The order the two passes run in is the contract — outliers first, then blanks, then formatting.
-Spiking after blanking would multiply an empty string, and formatting before either would format
-a value about to be replaced.
+Both are shares, and exact ones: ``engine/modifiers.py`` deals them. The order is the contract —
+outliers first, then blanks, then formatting. Spiking after blanking would multiply an empty string,
+and formatting before either would format a value about to be replaced.
 """
 
 from __future__ import annotations
 
 import math
 import re
-from collections.abc import Callable
 from dataclasses import dataclass
 
 from ..lib import numbers
@@ -87,68 +86,6 @@ def parse_anomaly(attrs: dict[str, str]) -> Anomaly | None:
         except ValueError:
             raise ValueError(f'anomaly: anomaly_factor "{factor_raw}" must be a number') from None
     return Anomaly(p, factor)
-
-
-def apply_missing(
-    values: list[str],
-    spec: Missing,
-    draw: Callable[[int], float],
-    eligible: Callable[[int, str], bool] | None = None,
-) -> None:
-    """Blank the selected rows, in place.
-
-    A draw is taken for every row even at probability zero would be wasteful, so the whole pass
-    is skipped instead — which is also what keeps a config without ``missing`` producing the same
-    values as one with ``missing="0"``.
-
-    ``draw`` is asked for the uniform OF ROW i rather than for the next one — see
-    ``apply_anomaly`` for why.
-    """
-    if spec.probability <= 0:
-        return
-    for i in range(len(values)):
-        # The draw is made ONLY for an eligible row. Drawing for every row and throwing the
-        # result away would keep the stream aligned whatever the condition said, which sounds
-        # tidier and is worse: it spends a number per row on a column that may never blank, and
-        # it ties the eligible rows' randomness to how many ineligible ones came first — so
-        # widening a condition would change rows it does not cover. `draw` is seekable per row,
-        # so skipping costs nothing.
-        if eligible is not None and not eligible(i, values[i]):
-            continue
-        if draw(i) < spec.probability:
-            values[i] = spec.token
-
-
-def apply_anomaly(
-    values: list[str],
-    spec: Anomaly,
-    draw: Callable[[int], float],
-    flags: list[bool] | None = None,
-) -> None:
-    """Spike the selected rows, recording which ones — the flag is ground truth for a detector.
-
-    A draw is taken for EVERY row, even at probability zero, because the flag column has to be
-    the same length as the values and the stream has to advance identically either way.
-
-    ``draw`` is asked for the uniform OF ROW i rather than for "the next" one: the streaming
-    engine derives it from the row, and the in-memory engine passes a closure over its own
-    PRNG. Same rows selected either way, and one function serves both.
-    """
-    for i in range(len(values)):
-        # The draw is taken on EVERY row whether or not it is used, so the stream stays
-        # aligned: a column that skipped it would give different values to every row after
-        # the first one.
-        selected = spec.probability > 0 and draw(i) < spec.probability
-        outlier = spike_of(values[i], spec.factor) if selected else None
-        if flags is not None:
-            # What HAPPENED, not what was selected. Recording the selection was right only
-            # for the gens whose output is numeric by construction; a template column of
-            # surnames is selected like any other and then left alone, and came out flagged
-            # true beside an ordinary name — while the docs promise the flag and the spike
-            # can never disagree.
-            flags[i] = outlier is not None
-        if outlier is not None:
-            values[i] = outlier
 
 
 def spike(value: str, factor: float) -> str:

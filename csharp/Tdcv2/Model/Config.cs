@@ -11,6 +11,67 @@ public sealed record Gen(string Type, IReadOnlyDictionary<string, string> Attrs)
     /// </summary>
     internal IReadOnlyList<HeldElement>? Held { get; init; }
 
+    /// <summary>What a value is TURNED INTO after it is drawn: spiked, blanked, re-spelled.</summary>
+    private static readonly HashSet<string> ValueModifiers = new(StringComparer.Ordinal)
+    {
+        "anomaly", "anomaly_factor", "missing", "missing_as", "missing_when", "mask", "case",
+    };
+
+    // A box of its own, so that it is no part of what makes two gens equal, and a copy made by
+    // `with` does not take the answer of the gen it was made from.
+    private readonly Once _bare = new();
+
+    /// <summary>A copy of the same gen, which works its bare form out again.</summary>
+    /// <remarks>A copy constructor of a record runs no field initializer.</remarks>
+    private Gen(Gen other)
+    {
+        _bare = new Once();
+        Type = other.Type;
+        Attrs = other.Attrs;
+        Held = other.Held;
+    }
+
+    /// <summary>
+    /// The same gen, its value left as it is drawn: nothing spikes, blanks or spells it. One object
+    /// for each gen, because a run keeps what a gen was answered by the gen itself.
+    /// </summary>
+    internal Gen Bare
+    {
+        get
+        {
+            if (_bare.Value is { } found)
+            {
+                return found;
+            }
+
+            lock (_bare)
+            {
+                return _bare.Value ??= Attrs.Keys.Any(ValueModifiers.Contains)
+                    ? new Gen(
+                        Type,
+                        Attrs.Where(attr => !ValueModifiers.Contains(attr.Key))
+                            .ToDictionary(attr => attr.Key, attr => attr.Value, StringComparer.Ordinal))
+                    {
+                        Held = Held,
+                    }
+                    : this;
+            }
+        }
+    }
+
+    public bool Equals(Gen? other) =>
+        other is not null
+        && Type == other.Type
+        && ReferenceEquals(Attrs, other.Attrs)
+        && ReferenceEquals(Held, other.Held);
+
+    public override int GetHashCode() => HashCode.Combine(Type, Attrs, Held);
+
+    private sealed class Once
+    {
+        internal Gen? Value { get; set; }
+    }
+
     public string? Attr(string name, string? fallback = null) =>
         Attrs.TryGetValue(name, out string? value) ? value : fallback;
 }
@@ -25,8 +86,30 @@ public sealed record Gen(string Type, IReadOnlyDictionary<string, string> Attrs)
 /// The cell of a pack that keeps a share, drawn again on the stream given with the share in place; it
 /// answers null when the pack turns down whatever the share allows. Null for any other element.
 /// </param>
+/// <param name="Fate">
+/// Whether <c>anomaly=</c> spiked the element and <c>missing=</c> blanked it; or null.
+/// </param>
 internal sealed record HeldElement(
-    Gen? Gen, IElementWalk? Walk, string Key, Func<string, DrawnText?>? Body = null);
+    Gen? Gen, IElementWalk? Walk, string Key, Func<string, DrawnText?>? Body = null,
+    Fate? Fate = null)
+{
+    /// <summary>An element with nothing but a fate.</summary>
+    internal static HeldElement Of(Fate fate) => new(null, null, fate.Key, null, fate);
+
+    /// <summary>The same element with its fate beside what it was dealt.</summary>
+    internal HeldElement With(Fate fate) => this with { Fate = fate, Key = $"{Key}|{fate.Key}" };
+}
+
+/// <summary>What <c>anomaly=</c> and <c>missing=</c> dealt to one value.</summary>
+/// <param name="Eligible">
+/// Did <c>missing_when="_value &gt; 5"</c> pick the value? Noted where the condition asks about the
+/// value itself: another one drawn in its place has to be answered the same, or the share would be a
+/// share of other rows. Null anywhere else.
+/// </param>
+internal readonly record struct Fate(bool Spiked, bool Blank, bool? Eligible = null)
+{
+    internal string Key => $"{Spiked},{Blank},{Eligible}";
+}
 
 /// <summary>A text drawn for one cell.</summary>
 /// <param name="Instant">The date it was printed from, or null when it is none.</param>

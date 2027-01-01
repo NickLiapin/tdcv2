@@ -6,18 +6,18 @@
       "description": "`mask=` puts its own characters around whatever it is given, and it used to put them around nothing: a value `missing=` took away came out as `-` or `() `, which nothing downstream reads as missing. A blank stays blank now, whatever made it blank: `missing=` on a text, a number and a date, or an empty item in a list.",
       "config": "<tdc><env count=\"12\" seed=\"masked-blank\" local=\"en\"><sequence name=\"Code\"><gen type=\"text\" value=\"abcd,wxyz\" missing=\"0.5\" mask=\"x[0]-x[1..2]\"/></sequence><sequence name=\"Phone\"><gen type=\"number\" value=\"2000000..9999999\" missing=\"0.4\" mask=\"(xxx) xxxx\"/></sequence><sequence name=\"Item\"><gen type=\"text\" value=\"ab,,cd\" mask=\"x/x\" case=\"upper\"/></sequence><sequence name=\"Born\"><gen type=\"date\" from=\"2020-01-01\" to=\"2020-12-31\" format=\"YYYYMMDD\" missing=\"0.4\" mask=\"xxxx/xx/xx\"/></sequence></env><block><line><data>${{Code}}|${{Phone}}|${{Item}}|${{Born}}</data></line></block></tdc>",
       "expected": [
-        "|(304) 9696||2020/01/07",
-        "a-bc|||2020/06/22",
-        "a-bc|||2020/08/25",
-        "||C/D|",
-        "|(969) 5419||",
+        "w-xy|(304) 9696||2020/01/07",
+        "a-bc|(805) 1449||",
+        "|||",
+        "||C/D|2020/09/10",
+        "w-xy|(969) 5419||2020/02/12",
         "|(969) 4250|C/D|",
-        "w-xy||A/B|2020/03/07",
-        "a-bc|(862) 2817|A/B|2020/03/26",
-        "|(338) 8212|A/B|2020/10/01",
-        "a-bc|(955) 1472|C/D|2020/02/07",
-        "w-xy|(598) 6549||",
-        "|(597) 6208||"
+        "|(391) 3778|A/B|2020/03/07",
+        "a-bc||A/B|2020/03/26",
+        "|(338) 8212|A/B|",
+        "a-bc||C/D|2020/02/07",
+        "|||2020/01/30",
+        "w-xy|||"
       ]
     },
     {
@@ -26,8 +26,8 @@
       "config": "<tdc><env count=\"8\" seed=\"masked-marker\" local=\"en\"><sequence name=\"Name\"><gen type=\"text\" value=\"maria,pavel\" missing=\"0.5\" missing_as=\"unknown\" mask=\"x[0..2].\" case=\"upper\"/></sequence></env><block><line><data>${{Name}}</data></line></block></tdc>",
       "expected": [
         "UNK.",
-        "MAR.",
         "UNK.",
+        "PAV.",
         "UNK.",
         "UNK.",
         "MAR.",
@@ -40,13 +40,13 @@
       "description": "A repeating generator is masked value by value, so one missing value is an empty item between its neighbours, not a pair of mask characters.",
       "config": "<tdc><env count=\"8\" seed=\"masked-list\" local=\"en\"><sequence name=\"Tags\"><gen type=\"text\" value=\"ab,cd,ef\" repeat=\"3\" missing=\"0.4\" mask=\"[x-x]\"/></sequence></env><block><line><data>${{Tags}}</data></line></block></tdc>",
       "expected": [
-        ",,[e-f]",
-        ",,",
-        "[e-f],[e-f],[a-b]",
-        ",[c-d],[e-f]",
-        ",,",
-        ",,",
         "[a-b],,",
+        "[c-d],,[a-b]",
+        ",[e-f],[a-b]",
+        "[e-f],,[e-f]",
+        "[e-f],,[c-d]",
+        ",[e-f],[c-d]",
+        ",[c-d],[a-b]",
         ",[e-f],[e-f]"
       ]
     },
@@ -58,13 +58,13 @@
         "|minor||x",
         "none|a-b|a-b|y",
         "c-d|a-b|c-d|y",
-        "none|c-d||y",
-        "a-b|minor||y",
+        "none|||y",
+        "|minor||y",
         "c-d|minor|a-b|x",
-        "none|c-d||y",
+        "none|||y",
         "|minor|a-b|x",
-        "none|c-d||x",
-        "none|minor|a-b|x"
+        "none||c-d|x",
+        "none|minor||x"
       ]
     },
     {
@@ -72,12 +72,12 @@
       "description": "`|mask:` over a value `missing=` took away prints nothing, as `mask=` does; it used to print its own punctuation, `() -`. A later filter sees an empty value too.",
       "config": "<tdc>\n  <env count=\"6\" seed=\"m194\">\n    <sequence name=\"Phone\"><gen type=\"text\" value=\"1234567890\" missing=\"0.5\"/></sequence>\n  </env>\n  <block><line><data>[${{Phone|mask:(xxx) xxx-xxxx}}] [${{Phone|mask:x-w|upper}}] [${{Phone|mask:+*}}]</data></line></block>\n</tdc>\n",
       "expected": [
-        "[(123) 456-7890] [1-234567890] [+1234567890]",
+        "[] [] []",
         "[] [] []",
         "[(123) 456-7890] [1-234567890] [+1234567890]",
         "[(123) 456-7890] [1-234567890] [+1234567890]",
         "[] [] []",
-        "[] [] []"
+        "[(123) 456-7890] [1-234567890] [+1234567890]"
       ]
     },
     {
@@ -85,12 +85,12 @@
       "description": "`<mask>` in a `<compute>` over an empty field gives an empty text, and a `<concat>` of it with a letter gives the letter.",
       "config": "<tdc>\n  <env count=\"6\" seed=\"m194\">\n    <sequence name=\"Phone\"><gen type=\"text\" value=\"1234567890\" missing=\"0.5\"/></sequence>\n    <sequence name=\"Shown\"><compute><result><mask pattern=\"(xxx) xxx-xxxx\"><field name=\"Phone\"/></mask></result></compute></sequence>\n    <sequence name=\"Called\"><compute><result><concat><str v=\"T\"/><mask pattern=\"(xxx) xxx-xxxx\"><field name=\"Phone\"/></mask></concat></result></compute></sequence>\n  </env>\n  <block><line><data>[${{Shown}}] [${{Called}}]</data></line></block>\n</tdc>\n",
       "expected": [
-        "[(123) 456-7890] [T(123) 456-7890]",
+        "[] [T]",
         "[] [T]",
         "[(123) 456-7890] [T(123) 456-7890]",
         "[(123) 456-7890] [T(123) 456-7890]",
         "[] [T]",
-        "[] [T]"
+        "[(123) 456-7890] [T(123) 456-7890]"
       ]
     }
   ]

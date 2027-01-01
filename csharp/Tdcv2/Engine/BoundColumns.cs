@@ -142,6 +142,10 @@ internal static class BoundColumns
         return RowTies.Merged(ties);
     }
 
+    /// <summary>Does this <c>missing_when=</c> ask about the very value it may blank?</summary>
+    internal static bool ReadsOwnValue(string? when) =>
+        when is not null && ColumnsIn(when, name => name == Imperfections.MissingValueName).Any();
+
     /// <summary>What one generator answers to.</summary>
     /// <param name="moves">Names the columns the same <c>uniq</c> rearranges.</param>
     internal static RowTies OfGen(Gen gen, Func<string, bool> isColumn, Func<string, bool> moves)
@@ -158,7 +162,7 @@ internal static class BoundColumns
         // values beside it keep it. A fellow column that moves too keeps the truth by its value,
         // unless it is the only thing the condition reads: then the truth goes with it.
         List<string> tested = ColumnsIn(when, isColumn).ToList();
-        bool byValue = ColumnsIn(when, name => name == Imperfections.MissingValueName).Any();
+        bool byValue = ReadsOwnValue(when);
         IEnumerable<string> held =
             byValue ? tested
             : RowTies.Once(tested).Count > 1 ? tested.Where(moves)

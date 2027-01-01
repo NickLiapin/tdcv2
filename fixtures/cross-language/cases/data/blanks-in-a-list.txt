@@ -1,0 +1,7 @@
+---
+address: common.demo.blanks_in_a_list
+generator: tdc
+---
+<sequence name="One"><gen type="template" value="common.demo.by_row_code" missing="0.3" missing_as="?" case="upper"/></sequence>
+<sequence name="List"><gen type="number" value="1..2" repeat="0..2" separator=";" missing="0.3" missing_as="-"/></sequence>
+<data>${{One}} ${{List}}</data>

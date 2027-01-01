@@ -18,11 +18,8 @@ import org.junit.jupiter.params.provider.ValueSource;
  *
  * <p>The streaming engines build such a body over the run and read it at the cell's population
  * index. They used to hand that value out untouched, so every one of these attributes was dropped
- * there without a word, while the reference applies them on the row's own {@code #miss} and
- * {@code #anom} streams. The rows below are the reference's own bytes for this config, the same
- * on all three engines since the in-memory one keys those two draws per row too, and since the
- * flag is read off the very {@code #anom} draw that spiked the value. It cannot be a shared case:
- * it needs packs of its own on disk.
+ * there without a word. The rows below are the reference's own bytes for this config, the same on
+ * all three engines.
  */
 class PackBodyModifiersTest {
 
@@ -31,22 +28,22 @@ class PackBodyModifiersTest {
   /** What the reference prints for {@link #CONFIG} on every engine. */
   private static final List<String> REFERENCE =
       List.of(
-          "10-Alpha bravo|30|false|(a) 10-charlie Delt|20-CHARLIE DELTA|",
+          "10-Alpha bravo|300|true|(a) 10-charlie Delt|20-CHARLIE DELTA|10-charlie delta",
           "NULL|10|false|(o) 20-Alpha brav|10-ALPHA BRAVO|10-alpha bravo",
           "20-Alpha bravo|200|true|(o) 10-Alpha brav|10-ALPHA BRAVO|",
-          "10-Alpha bravo|10|false|(o) 30-Alpha brav|10-CHARLIE DELTA|",
-          "NULL|300|true|(a) 20-charlie Delt|20-ALPHA BRAVO|",
+          "NULL|10|false|(o) 30-Alpha brav|10-CHARLIE DELTA|",
+          "20-charlie Delta|300|true|(a) 20-charlie Delt|20-ALPHA BRAVO|",
           "30-charlie Delta|10|false|(o) 10-Alpha brav|10-CHARLIE DELTA|",
           "10-charlie Delta|20|false|(a) 30-charlie Delt|30-ALPHA BRAVO|",
-          "30-Alpha bravo|100|true|(a) 10-charlie Delt|20-ALPHA BRAVO|",
-          "NULL|100|true|(o) 10-Alpha brav|30-ALPHA BRAVO|",
+          "30-Alpha bravo|10|false|(a) 10-charlie Delt|20-ALPHA BRAVO|",
+          "NULL|100|true|(o) 10-Alpha brav|30-ALPHA BRAVO|10-alpha bravo",
           "20-charlie Delta|20|false|(o) 20-Alpha brav|10-CHARLIE DELTA|20-alpha bravo",
-          "10-Alpha bravo|10|false|(o) 10-Alpha brav|30-CHARLIE DELTA|",
+          "NULL|100|true|(o) 10-Alpha brav|30-CHARLIE DELTA|",
           "20-charlie Delta|30|false|(o) 20-Alpha brav|10-ALPHA BRAVO|20-charlie delta",
-          "10-charlie Delta|10|false|(a) 10-charlie Delt|20-CHARLIE DELTA|",
-          "30-Alpha bravo|200|true|(a) 20-charlie Delt|20-ALPHA BRAVO|",
-          "10-Alpha bravo|200|true|(a) 30-charlie Delt|30-ALPHA BRAVO|",
-          "NULL|10|false|(o) 10-Alpha brav|10-ALPHA BRAVO|");
+          "10-charlie Delta|100|true|(a) 10-charlie Delt|20-CHARLIE DELTA|",
+          "30-Alpha bravo|20|false|(a) 20-charlie Delt|20-ALPHA BRAVO|",
+          "10-Alpha bravo|200|true|(a) 30-charlie Delt|30-ALPHA BRAVO|10-charlie delta",
+          "20-Alpha bravo|10|false|(o) 10-Alpha brav|10-ALPHA BRAVO|");
 
   private static final String PHRASE = "<gen type=\"template\" value=\"common.demo.phrase\"";
   private static final String AMOUNT = "<gen type=\"template\" value=\"common.demo.amount\"";

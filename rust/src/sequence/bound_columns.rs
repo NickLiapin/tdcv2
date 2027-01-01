@@ -117,7 +117,7 @@ pub fn ties_of_gen(gen: &Gen, is_column: IsColumn<'_>, moves: IsColumn<'_>) -> R
     // `_value` is the cell itself, so the truth is about the pair of them, and only the same values
     // beside it keep it. A fellow column that moves too keeps the truth by its value, unless it is
     // the only thing the condition reads: then the truth goes with it.
-    let by_value = !columns_in(&when, &|name| name == MISSING_VALUE_NAME).is_empty();
+    let by_value = reads_own_value(Some(&when));
     if by_value {
         ties.columns.extend(ties.tested.iter().cloned());
     } else if ties.tested.iter().any(|name| *name != ties.tested[0]) {
@@ -128,6 +128,11 @@ pub fn ties_of_gen(gen: &Gen, is_column: IsColumn<'_>, moves: IsColumn<'_>) -> R
         ties.conditions.push(when);
     }
     ties
+}
+
+/// Does a `missing_when=` ask about the value that may go missing?
+pub fn reads_own_value(when: Option<&str>) -> bool {
+    when.is_some_and(|when| !columns_in(when, &|name| name == MISSING_VALUE_NAME).is_empty())
 }
 
 /// Is what this generator makes decided by the row it stands on?

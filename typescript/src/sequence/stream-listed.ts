@@ -11,23 +11,18 @@ import { categoryAt, equalWeights, percentWeights } from '../distribution/deck.j
 import { seekableUniforms } from '../prng/seekable.js';
 import type { DataSourceOptions } from '../data-source/index.js';
 import type { PackEntry } from '../data-pack/load.js';
-import { elementFlag } from './build-elements.js';
 import { type JointDecks, keepingPick, lengthsOfList } from './distinct-shares.js';
-import { resolveColumnValueAt } from './gen-resolve.js';
+import { resolveColumnListAt, resolveColumnValueAt } from './gen-resolve.js';
 import { heldElements } from './held-elements.js';
 import { withGenItems } from './list-items.js';
+import type { ColumnKey } from './modifiers.js';
 import type { ColumnRun } from './pack-redraw.js';
-import { drawDistinct, joinParts, repeatDeal, type RepeatSpec } from './repeat.js';
-import {
-  dealtValue,
-  deckOver,
-  parentCapable,
-  type Domain,
-  type ParentCapable,
-} from './stream-domain.js';
+import { drawDistinct, parseRepeat, repeatDeal, type RepeatSpec } from './repeat.js';
+import { dealtValue, deckOver, parentCapable, type Domain } from './stream-domain.js';
 import { lazy } from './stream-lazy.js';
 import { walkedElements } from './sequential.js';
 import { plainListOf, weightedListOf, type WeightedList } from './stream-weighted.js';
+import type { FinishedColumn, RawColumn } from './stream-modifiers.js';
 import type { GenSpec, Sequence } from './types.js';
 
 /** The values a listed column deals and their deck weights, or undefined when it is not one. */
@@ -67,89 +62,45 @@ export function streamListedValues(
   return { values, weights: percentWeights(gen.attrs['percent'], values.length) };
 }
 
-type ElementMod = (i: number, raw: string | undefined, k?: number) => string | undefined;
-
 /**
- * A repeating column whose elements are laid out rather than drawn: `rawsAt` answers with the
- * elements a row was dealt, before any modifier touched them. Each takes the column's modifier, and
- * its `anomaly_flag` label off the same draws the in-memory engine reads (`elementFlag`) — decided
- * for the row as a whole, the flag came out `false` beside a spiked element.
+ * A repeating column over a pack whose BODY keeps a share: `cellAt` reads the body, built over the
+ * slots, and a row takes the slots its length deal gave it. See `listsOfBody`.
  */
-function laidOutRepeat(
-  streamId: string,
-  gen: GenSpec | undefined,
+export function repeatedBody(
   repeat: RepeatSpec,
-  rawsAt: (i: number) => string[] | undefined,
-  seed: string,
-  mod: ElementMod | undefined,
-): { sequence: Sequence; flag?: { name: string; sequence: Sequence } } {
-  const sequence = lazy(streamId, (i) => {
-    const raws = rawsAt(i);
-    if (raws === undefined) return undefined;
-    return joinParts(
-      raws.map((raw, k) => (mod ? mod(i, raw, k) : raw) ?? ''),
-      repeat,
-    );
-  });
-  const flag = gen ? elementFlag(gen, repeat, seed, streamId) : undefined;
-  if (!flag) return { sequence };
+  cellAt: (slot: number) => string,
+  domain: Domain,
+  { seed, streamId }: ColumnKey,
+): RawColumn {
+  const deal = domain.lengths ?? repeatDeal(repeat, seed, streamId);
   return {
-    sequence,
-    flag: {
-      name: flag.name,
-      sequence: lazy(flag.name, (i) =>
-        rawsAt(i)
-          ?.map((raw, k) => String(flag.at(i, raw, k)))
-          .join(repeat.separator),
-      ),
+    listAt: (i) => {
+      const r = domain.popIndexAt(i);
+      if (r === undefined) return undefined;
+      const { keep, start } = deal.at(r);
+      return { raws: Array.from({ length: keep }, (_, k) => cellAt(start + k)) };
     },
   };
 }
 
 /**
- * A repeating column over a pack whose BODY keeps a share: `cellAt` reads the body, built over the
- * slots, and a row takes the slots its length deal gave it. See `buildKeyedRepeatBody`.
- */
-export function repeatedBody(
-  streamId: string,
-  gen: GenSpec,
-  repeat: RepeatSpec,
-  cellAt: (slot: number) => string,
-  domain: Domain,
-  seed: string,
-  mod: ElementMod | undefined,
-): { sequence: Sequence; flag?: { name: string; sequence: Sequence } } {
-  const deal = domain.lengths ?? repeatDeal(repeat, seed, streamId);
-  const rawsAt = (i: number): string[] | undefined => {
-    const r = domain.popIndexAt(i);
-    if (r === undefined) return undefined;
-    const { keep, start } = deal.at(r);
-    return Array.from({ length: keep }, (_, k) => cellAt(start + k));
-  };
-  return laidOutRepeat(streamId, gen, repeat, rawsAt, seed, mod);
-}
-
-/**
- * A fixed `repeat="N"` riding `order="sequential"`, on the streaming engines: each element takes
- * the column's modifier and its own `anomaly_flag` label, as `buildWalkedRepeat` does in memory.
- * Undefined when this is not that column.
+ * A fixed `repeat="N"` riding `order="sequential"`, on the streaming engines. Undefined when this is
+ * not that column.
  */
 export function walkedColumn(
-  streamId: string,
   gen: GenSpec,
   repeat: RepeatSpec | undefined,
   dataSources: DataSourceOptions,
-  popIndexAt: (i: number) => number | undefined,
-  seed: string,
-  mod: ElementMod | undefined,
-): { sequence: Sequence; flag?: { name: string; sequence: Sequence } } | undefined {
+  { popIndexAt }: Domain,
+): RawColumn | undefined {
   const elementsAt = walkedElements(gen, repeat, dataSources);
-  if (!elementsAt || !repeat) return undefined;
-  const rawsAt = (i: number): string[] | undefined => {
-    const r = popIndexAt(i);
-    return r === undefined ? undefined : elementsAt(r);
+  if (!elementsAt) return undefined;
+  return {
+    listAt: (i) => {
+      const r = popIndexAt(i);
+      return r === undefined ? undefined : { raws: elementsAt(r) };
+    },
   };
-  return laidOutRepeat(streamId, gen, repeat, rawsAt, seed, mod);
 }
 
 /**
@@ -160,22 +111,12 @@ export function walkedColumn(
  * not repeat itself cannot read a dealt slot.
  */
 export function listedColumn(
-  streamId: string,
-  listed: { values: readonly string[]; weights: readonly number[] },
+  { values, weights }: { readonly values: readonly string[]; readonly weights: readonly number[] },
   repeat: RepeatSpec | undefined,
   domain: Domain,
-  seed: string,
-  mod: ElementMod | undefined,
-  wrapLazy: (resolve: (i: number) => string | undefined) => Sequence,
-  /** The generator itself, read for the `anomaly_flag` a repeating column labels. */
-  gen?: GenSpec,
+  { seed, streamId }: ColumnKey,
   joint?: JointDecks,
-): {
-  sequence: Sequence;
-  parentCapable?: ParentCapable;
-  flag?: { name: string; sequence: Sequence };
-} {
-  const { values, weights } = listed;
+): RawColumn {
   // A repeating column deals its slots in windows on either engine, uniq or not.
   const deckAt = deckOver(
     repeat ? { ...domain, wholeRun: false } : domain,
@@ -187,21 +128,18 @@ export function listedColumn(
 
   if (!repeat) {
     return {
-      sequence: wrapLazy((i) => {
+      sequence: lazy(streamId, (i) => {
         const r = domain.popIndexAt(i);
         return r === undefined ? undefined : dealtValue(deckAt(), values, r);
       }),
-      parentCapable: parentCapable(deckAt, domain, values, mod === undefined),
+      parentCapable: parentCapable(deckAt, domain, values),
     };
   }
 
   // A repeating column holds a LIST ("a,b,c"), so `parent="Name.value"` has
   // nothing coherent to match against — it is not advertised as a parent.
   const deal = domain.lengths ?? repeatDeal(repeat, seed, streamId);
-  // The elements a row was dealt, before any modifier touched them.
-  const rawsAt = (i: number): string[] | undefined => {
-    const r = domain.popIndexAt(i);
-    if (r === undefined) return undefined;
+  const rawsOf = (i: number, r: number): string[] => {
     // `distinct`: one uniform per pick off the row's own `#dist` stream,
     // budgeted at the maximum length, so the row still resolves alone and the
     // memory engine lands on the same values.
@@ -217,19 +155,24 @@ export function listedColumn(
       );
     }
     const { keep, start } = deal.at(r);
-    const raws: string[] = [];
-    for (let k = 0; k < keep; k++) raws.push(values[categoryAt(deckAt(), start + k)] ?? '');
-    return raws;
+    return Array.from({ length: keep }, (_, k) => values[categoryAt(deckAt(), start + k)] ?? '');
   };
-  return laidOutRepeat(streamId, gen, repeat, rawsAt, seed, mod);
+  return {
+    listAt: (i) => {
+      const r = domain.popIndexAt(i);
+      return r === undefined ? undefined : { raws: rawsOf(i, r) };
+    },
+  };
 }
 
-/** What the elements of each cell were dealt, by row. */
-function heldByRow(
+/** What the cells of a column were dealt, by row: see `Sequence.heldAt` and `Sequence.pickAt`. */
+export function dealOf(
   gen: GenSpec,
   domain: Domain,
-  { streamId, seed, locale, now, options }: ColumnRun,
-): Sequence['heldAt'] {
+  run: ColumnRun,
+  eligibleAt?: FinishedColumn['eligible'],
+): Pick<Sequence, 'heldAt' | 'pickAt'> {
+  const { streamId, seed, locale, now, options } = run;
   const heldOf = heldElements(gen, {
     packs: options.packs,
     dataSources: options.dataSources ?? {},
@@ -242,13 +185,15 @@ function heldByRow(
     rowAt: rowsInTurn(domain),
     lengths: domain.lengths,
   });
-  return (
-    heldOf &&
-    ((i) => {
-      const r = domain.popIndexAt(i);
-      return r === undefined ? undefined : heldOf(r);
-    })
-  );
+  return {
+    heldAt:
+      heldOf &&
+      ((i) => {
+        const r = domain.popIndexAt(i);
+        return r === undefined ? undefined : heldOf(r, eligibleAt?.(i));
+      }),
+    pickAt: lengthByRow(gen, domain, run),
+  };
 }
 
 /** The rows of a domain by their numbers in it, which are asked for one after another. */
@@ -262,47 +207,38 @@ function rowsInTurn({ full, has }: Domain): (place: number) => number {
 }
 
 /** A pattern with a weighted choice, whose branches are dealt to the rows one after another. */
-export function walkedChoices(
-  gen: GenSpec,
-  domain: Domain,
-  run: ColumnRun,
-): { sequence: Sequence; flag?: { name: string; sequence: Sequence } } {
+export function walkedChoices(gen: GenSpec, domain: Domain, run: ColumnRun): RawColumn {
   const { streamId, seed, locale, now, options } = run;
-  const heldAt = heldByRow(gen, domain, run);
-  const pickAt = lengthByRow(gen, domain, run);
+  const { heldAt, pickAt } = dealOf(gen, domain, run);
   // The first draw along the branches the row was dealt, off the stream the walk itself was drawn on.
-  const drawn = (i: number, flags?: string[]): string | undefined => {
+  const dealtAt = (i: number): GenSpec | undefined => {
     const held = heldAt?.(i);
-    if (!held) return undefined;
-    const dealt = keepingPick(gen, pickAt?.(i), held);
-    return resolveColumnValueAt(dealt, i, seed, streamId, locale, now, options, flags);
+    return held && keepingPick(gen, pickAt?.(i), held);
   };
-  const cells = withGenItems(
-    gen,
-    lazy(streamId, (i) => drawn(i)),
-  );
-  const sequence = { ...cells, heldAt, pickAt };
-  const name = (gen.attrs['anomaly_flag'] ?? '').trim();
-  if (name === '') return { sequence };
-  const flag = lazy(`${streamId}#flag`, (i) => {
-    const flags: string[] = [];
-    return drawn(i, flags) === undefined ? undefined : flags[0];
+  if (parseRepeat(gen.attrs)) {
+    return {
+      listAt: (i) => {
+        const dealt = dealtAt(i);
+        return dealt && resolveColumnListAt(dealt, i, seed, streamId, locale, now, options);
+      },
+    };
+  }
+  const sequence = lazy(streamId, (i) => {
+    const dealt = dealtAt(i);
+    return dealt && resolveColumnValueAt(dealt, i, seed, streamId, locale, now, options);
   });
-  return { sequence, flag: { name, sequence: flag } };
+  return { sequence };
 }
 
-/** A column that repeats, with the elements of each cell and what its row was dealt. */
-export function withListLengths(
+/** A finished column with the elements of each cell and what its row was dealt. */
+export function withDeal(
   gen: GenSpec,
   domain: Domain,
   run: ColumnRun,
-  sequence: Sequence,
+  { sequence, eligible }: FinishedColumn,
 ): Sequence {
-  return {
-    ...withGenItems(gen, sequence),
-    heldAt: heldByRow(gen, domain, run),
-    pickAt: lengthByRow(gen, domain, run) ?? sequence.pickAt,
-  };
+  const { heldAt, pickAt = sequence.pickAt } = dealOf(gen, domain, run, eligible);
+  return { ...withGenItems(gen, sequence), heldAt, pickAt };
 }
 
 /** Which of the lengths its cells may have each row of a list was dealt; `undefined` for one length. */

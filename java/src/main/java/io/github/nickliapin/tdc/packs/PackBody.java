@@ -210,19 +210,26 @@ public record PackBody(
     return new Read(
         new PackBody(
             gen, List.of(), "", ConfigBuilder.DEFAULT_INJECT, null, List.of(),
-            weighted || declared(gen.attrs().get("percent")), weighted),
+            weighted || sharesItsValues(gen), weighted),
         null);
   }
 
   /** Does this sequence of a body declare a share itself, wherever in it the share is written? */
   public static boolean declaresAShare(Config.SequenceSpec spec) {
     return BodyWalk.gensOf(spec).stream()
-            .anyMatch(gen -> hasWeightedChoice(gen) || declared(gen.attrs().get("percent")))
+            .anyMatch(gen -> hasWeightedChoice(gen) || sharesItsValues(gen))
         || BodyWalk.mixesOf(spec).anyMatch(mix -> declared(mix.percent()));
   }
 
-  private static boolean declared(String percent) {
-    return percent != null && !Whitespace.trim(percent).isEmpty();
+  /** The attributes of a generator that are a share of its values. */
+  private static final List<String> SHARES = List.of("percent", "missing", "anomaly");
+
+  private static boolean sharesItsValues(Config.Gen gen) {
+    return SHARES.stream().anyMatch(name -> declared(gen.attrs().get(name)));
+  }
+
+  private static boolean declared(String share) {
+    return share != null && !Whitespace.trim(share).isEmpty();
   }
 
   private static boolean hasWeightedChoice(Config.Gen gen) {

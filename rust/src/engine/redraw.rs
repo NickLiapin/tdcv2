@@ -6,19 +6,19 @@
 //! because a generator may read other columns there — `missing_when=`, a distribution's
 //! parameter, a `${{Name}}` in a case — and it is the redrawn row's cells it has to read.
 
-use super::branch_derived;
+use super::column_values::{column_values, one_list, Wanted};
 use super::dealt_parts::{CellPart, CellParts};
 use super::distinct_shares::{keeping_pick, JointDecks};
 use super::dynamic_template;
 use super::held_elements::Dealt;
-use super::memory::{self, Around, Beside, BesideRow, Env, Neighbours, SiblingScope, Siblings};
+use super::memory::{self, Around, Beside, BesideRow, Env, Neighbours, Siblings};
+use super::modifiers::RawList;
 use super::per_row::{self, Stream};
 use super::switch_branches::Branches;
 use super::EngineResult;
 use crate::distribution::deck;
 use crate::format::interpolate;
 use crate::generators::date_offset::Instant;
-use crate::generators::repeat;
 use crate::model::{Case, CasePart, Gen, Item, Mix, SequenceSpec, Source, Switch};
 use crate::packs::dynamic_address::is_dynamic_template;
 use crate::prng::{seekable, Sfc32};
@@ -43,18 +43,14 @@ impl Cell<'_, '_> {
         seekable::generator(self.seed, self.stream_id, self.row as i32)
     }
 
-    /// One value of `gen`, with its modifiers, and whether `anomaly=` spiked it.
-    ///
-    /// The value and the modifiers come off the same generator, in that order, because that is
-    /// the order a column built row by row takes them in. A `repeat=` makes the cell a LIST,
-    /// lengths and all; one boolean cannot say which element spiked, so it says whether the
-    /// first did. `dates` receives the date the cell was printed from, if it is one.
+    /// One value of `gen`, with its modifiers. A `repeat=` makes the cell a LIST, lengths and all.
+    /// `dates` receives the date the cell was printed from, if it is one.
     pub fn of_gen(
         &self,
         gen: &Gen,
         prng: &mut Sfc32,
         dates: Option<&mut Vec<Instant>>,
-    ) -> EngineResult<(String, bool)> {
+    ) -> EngineResult<String> {
         self.keeping(gen, &Dealt::default(), prng, dates)
     }
 
@@ -64,63 +60,53 @@ impl Cell<'_, '_> {
         gen: &Gen,
         dealt: &Dealt,
         prng: &mut Sfc32,
-        mut dates: Option<&mut Vec<Instant>>,
-    ) -> EngineResult<(String, bool)> {
+        dates: Option<&mut Vec<Instant>>,
+    ) -> EngineResult<String> {
+        let wanted = Wanted {
+            instants: dates,
+            ..Wanted::default()
+        };
+        self.one_row(gen, dealt, |gen, one, beside| {
+            column_values(gen, 1, prng, self.env, Some(one), beside, wanted).map(first)
+        })
+    }
+
+    /// The same for the list of a generator without modifiers, handed to `then` as it is drawn.
+    pub(super) fn list_keeping<T>(
+        &self,
+        gen: &Gen,
+        dealt: &Dealt,
+        prng: &mut Sfc32,
+        then: impl FnOnce(RawList<'_>) -> EngineResult<T>,
+    ) -> EngineResult<T> {
+        self.one_row(gen, dealt, |gen, one, beside| {
+            one_list(gen, prng, self.env, one, beside, then)
+        })
+    }
+
+    /// The build of this row alone: its generator, held to what the row was `dealt` and with the
+    /// address of a template written out, the stream it is drawn on and the columns beside it.
+    fn one_row<T>(
+        &self,
+        gen: &Gen,
+        dealt: &Dealt,
+        build: impl FnOnce(&Gen, &Stream, Neighbours<'_>) -> EngineResult<T>,
+    ) -> EngineResult<T> {
         let gen = &*keeping_pick(gen, dealt.pick)?;
-        if is_dynamic_template(gen) {
-            let (packs, config) = (self.env.packs, self.env.config);
-            let written =
-                dynamic_template::written_out(gen, self.row, self.siblings, packs, config)?;
-            return self.of_gen(&written, prng, dates);
-        }
-        let here = [self.row];
         // The COLUMN's name and row travel with the build: a pack generator's body is seeded
         // from them.
         let mut one = Stream::for_row(self.seed, self.stream_id, self.row);
         one.held = dealt.held();
-        if branch_derived::is_row_local(gen) {
-            let (env, siblings) = (self.env, self.siblings);
-            let built = branch_derived::values(gen, 1, prng, env, Some(&one), siblings, dates)?;
-            return Ok((first(built), false));
-        }
-        if let Some(spec) = repeat::parse(&gen.attrs)? {
-            let mut labels: Vec<String> = Vec::new();
-            let built = memory::repeat_values(
-                gen,
-                &spec,
-                1,
-                prng,
-                self.env,
-                Some(&one),
-                Some(&mut labels),
-                self.siblings,
-            )?;
-            let spiked = labels
-                .first()
-                .is_some_and(|l| l.split(',').next() == Some("true"));
-            return Ok((first(built), spiked));
-        }
-        let scope = SiblingScope {
-            rows: &here,
-            siblings: self.siblings,
-        };
-        let drawn = memory::generate_in_column(
-            gen,
-            1,
-            prng,
-            self.env,
-            dates.as_deref_mut(),
-            Some(&scope),
-            Some(&one),
-        )?;
-        let mut spiked = [false];
         let beside = Neighbours {
             siblings: self.siblings,
-            rows: &here,
+            rows: &[self.row],
         };
-        let flags = Some(&mut spiked[..]);
-        let done = memory::finish_into(drawn, &gen.attrs, prng, flags, dates, Some(beside))?;
-        Ok((first(done), spiked[0]))
+        if !is_dynamic_template(gen) {
+            return build(gen, &one, beside);
+        }
+        let (packs, config) = (self.env.packs, self.env.config);
+        let gen = dynamic_template::written_out(gen, self.row, self.siblings, packs, config)?;
+        build(&gen, &one, beside)
     }
 
     /// One value of a whole sequence, whatever its shape: a generator, one with a literal glued to
@@ -159,7 +145,7 @@ impl Cell<'_, '_> {
                     match item {
                         Item::Text(text) => value.push_str(text),
                         Item::Gen(gen) => {
-                            value.push_str(&self.keeping(gen, dealt, &mut prng, None)?.0);
+                            value.push_str(&self.keeping(gen, dealt, &mut prng, None)?);
                         }
                         Item::Field(_) | Item::Constant { .. } => {}
                     }
@@ -211,7 +197,7 @@ impl Cell<'_, '_> {
     /// One value `gen` alone makes.
     fn of_sole_gen(&self, gen: &Gen, dealt: &Dealt, prng: &mut Sfc32) -> EngineResult<Drawn> {
         let mut dates = Vec::new();
-        let (value, _) = self.keeping(gen, dealt, prng, Some(&mut dates))?;
+        let value = self.keeping(gen, dealt, prng, Some(&mut dates))?;
         Ok(Drawn {
             value,
             separator: list_separator(gen),

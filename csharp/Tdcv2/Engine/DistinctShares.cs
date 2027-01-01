@@ -745,10 +745,18 @@ internal static class DistinctShares
     /// dealt, by position; null when it deals them nothing.
     /// </summary>
     internal static Func<int, IReadOnlyList<HeldElement>>? HeldInColumn(
-        Gen gen, PerRow.Stream? stream, int count, MemoryEngine.Ctx ctx) =>
-        stream is null || (ctx.OneRow && count == 1)
-            ? null
-            : HeldElements.Of(gen, stream, ctx);
+        Gen gen, PerRow.Stream? stream, int count, MemoryEngine.Ctx ctx)
+    {
+        if (stream is null
+            || (ctx.OneRow && count == 1)
+            || HeldElements.Of(gen, stream, ctx) is not { } heldOf)
+        {
+            return null;
+        }
+
+        List<bool>? noted = ctx.Eligible?.GetValueOrDefault(stream.Id);
+        return position => heldOf(position, noted?[position]);
+    }
 
     /// <summary>
     /// The generator held to what its row was dealt: the length, and what each element was.

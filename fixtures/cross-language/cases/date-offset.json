@@ -102,12 +102,12 @@
       "description": "A row whose distance column is empty — missing= blanked it — has no distance, so its date stays empty, as it does when the date it is measured from is missing.",
       "config": "<tdc><env count=\"6\" seed=\"plus-empty\" local=\"en\" mode=\"memory\"><sequence name=\"Start\"><gen type=\"date\" from=\"2026-03-02\" to=\"2026-03-30\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"Lag\"><gen type=\"number\" value=\"1..9\" missing=\"0.5\"/></sequence><sequence name=\"Due\"><gen type=\"date\" of=\"Start\" plus=\"Lag d\" format=\"YYYY-MM-DD\"/></sequence></env><block><line><data>${{Start}} +${{Lag}} = ${{Due}}</data></line></block></tdc>",
       "expected": [
-        "2026-03-29 +2 = 2026-03-31",
+        "2026-03-29 + = ",
         "2026-03-19 +9 = 2026-03-28",
         "2026-03-18 +2 = 2026-03-20",
         "2026-03-15 + = ",
         "2026-03-17 + = ",
-        "2026-03-09 + = "
+        "2026-03-09 +5 = 2026-03-14"
       ]
     },
     {

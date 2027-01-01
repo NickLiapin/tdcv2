@@ -801,10 +801,16 @@ public final class DistinctShares {
     if (stream.id() == null || (stream.oneRow() && count == 1)) {
       return null;
     }
-    return HeldElements.of(
-        gen,
-        new HeldElements.Column(
-            stream.seed(), stream.id(), run, stream::rowAt, stream.lengths()));
+    HeldElements.HeldAt heldOf =
+        HeldElements.of(
+            gen,
+            new HeldElements.Column(
+                stream.seed(), stream.id(), run, stream::rowAt, stream.lengths()));
+    if (heldOf == null) {
+      return null;
+    }
+    List<Boolean> noted = stream.eligible() == null ? null : stream.eligible().get(stream.id());
+    return position -> heldOf.at(position, noted == null ? null : noted.get(position));
   }
 
   /**

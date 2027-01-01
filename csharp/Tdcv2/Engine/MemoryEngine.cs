@@ -114,7 +114,10 @@ public static class MemoryEngine
         JointDecks? Joint = null,
         // The most rows this build can ever have, when it is a pool's built again on every row; null
         // when a longer run may follow.
-        int? MostRows = null)
+        int? MostRows = null,
+        // Which values of a column `missing_when="_value > 5"` picked, by stream and place in the
+        // column: noted by the build, read when a cell is drawn again.
+        Dictionary<string, List<bool>>? Eligible = null)
     {
         /// <summary>The row of the run behind position <paramref name="i"/> of this build.</summary>
         /// <remarks>
@@ -123,6 +126,15 @@ public static class MemoryEngine
         /// </remarks>
         internal int RowOf(PerRow.Stream? stream, int i) =>
             stream?.RowAt(i) ?? (OneRow && ColumnRow is { } only ? only + i : Rows?[i] ?? i);
+
+        /// <summary>
+        /// Where a column notes which of its values the condition of its <c>missing_when=</c> picked;
+        /// null when no redraw reads it.
+        /// </summary>
+        internal List<bool>? NoteEligible(PerRow.Stream? stream) =>
+            Eligible is null || stream is null || OneRow
+                ? null
+                : Eligible[stream.Id] = new List<bool>();
 
         internal int RegexMax => Config.RegexMaxLength;
 
@@ -972,6 +984,7 @@ public static class MemoryEngine
                 : DistinctShares.JointDecksOf(
                     config, uniqMembers, gen => ListedValues(gen, listing),
                     ctx.MostRows ?? long.MaxValue),
+            Eligible = new Dictionary<string, List<bool>>(StringComparer.Ordinal),
         };
         Ctx baseCtx = ctx;
 
@@ -1410,47 +1423,24 @@ public static class MemoryEngine
                 continue;
             }
 
-            var anomalyFlags = new bool[applicable];
-            Repeat.Spec? repeat = Repeat.Parse(spec.Gen!.Attrs);
-            PerRow.Stream stream = Named(spec.Name);
-            string anomalyFlagName = (spec.Gen!.Attr("anomaly_flag") ?? "").Trimmed();
-            bool flagNamed = anomalyFlagName.Length > 0;
-
-            // With `repeat` the anomaly label is a LIST parallel to the values, saying which
-            // ELEMENT spiked rather than merely that one did.
-            List<string>? repeatFlags = null;
-            IReadOnlyList<string> values;
-            if (applicable == 0)
-            {
-                values = Array.Empty<string>();
-            }
-            else if (repeat is { } r)
-            {
-                repeatFlags = flagNamed ? new List<string>() : null;
-                values = RepeatValues(spec.Gen, r, applicable, prng, ctx, stream, repeatFlags);
-                // No anomaly= to label: the flag column stays the plain `false` per row.
-                repeatFlags = repeatFlags is { Count: > 0 } ? repeatFlags : null;
-            }
-            else
-            {
-                values = ColumnValues(
-                    spec.Gen!, applicable, prng, ctx, stream, anomalyFlags, kept.OfValue());
-            }
-
+            string? labelled = Modifiers.FlagNameOf(spec.Gen!);
+            string[]? labels = labelled is null ? null : NoOutliers(applicable);
+            IReadOnlyList<string> values = applicable == 0
+                ? Array.Empty<string>()
+                : ColumnValues(
+                    spec.Gen!, applicable, prng, ctx, Named(spec.Name), labels, kept.OfValue());
             kept.Publish(instants, rows, count);
             columns[spec.Name] = Spread(rows, values, count);
             // The list functions read a repeating column's elements rather than its text.
             columns.ListOf(spec.Name, spec.Gen);
 
-            if (flagNamed)
+            if (labelled is not null)
             {
                 // The ground-truth companion: which rows the run chose to spike. It shares the
                 // parent mask, so the label is absent exactly where the value is — a detector
-                // trained on this cannot learn from a label the data never had.
-                columns[anomalyFlagName] = Spread(
-                    rows,
-                    repeatFlags ?? anomalyFlags.Select(on => on ? "true" : "false").ToList(),
-                    count);
+                // trained on this cannot learn from a label the data never had. With `repeat` the
+                // label is a LIST parallel to the values, saying which ELEMENT spiked.
+                columns[labelled] = Spread(rows, labels!, count);
             }
         }
 
@@ -2148,10 +2138,10 @@ public static class MemoryEngine
                 string stream = $"{id}#{tag}";
                 int row = rows[k];
                 var one = new List<long?>(1);
-                string drawn = OneRowValues(
-                    DistinctShares.Keeping(gen, keep == Keep.Nothing ? default : dealt.At(k)), row,
+                string drawn = OneRowValue(
+                    DistinctShares.Keeping(gen, keep == Keep.Nothing ? default : dealt.At(k)),
                     Seekable.Generator(ctx.Config.Seed, stream, row),
-                    RedrawCtx(ctx, row, stream), null, one)[0];
+                    RedrawCtx(ctx, row, stream), one);
                 return new DrawnCell(
                     drawn, ListItems.SeparatorOf(gen), one.Count > 0 ? one[0] : null);
             },
@@ -2732,40 +2722,20 @@ public static class MemoryEngine
         ctx with { ColumnStreamId = streamId, ColumnRow = row, OneRow = true };
 
     /// <summary>
-    /// One row's worth of a generator, its modifiers and <c>repeat=</c> included: what both engines
-    /// resolve a cell with when it is drawn on its own.
+    /// One value of a generator on one row of the run, every draw of it off <paramref name="prng"/> in
+    /// order.
     /// </summary>
     /// <remarks>
-    /// The values and the modifiers come off the same generator, in that order, because that is the
-    /// order the whole-column build takes them in.
+    /// The build behind a drawn cell of the streaming engines and behind a <c>&lt;distinct&gt;</c>
+    /// redraw on every engine, so the three cannot drift apart.
     /// </remarks>
-    internal static IReadOnlyList<string> OneRowValues(
-        Gen gen, int row, Sfc32 prng, Ctx ctx, bool[]? flags = null, List<long?>? instants = null)
+    /// <param name="ctx">The build of ONE row, which it names.</param>
+    /// <param name="instants">Receives the date the value was printed from, if it is one; or null.</param>
+    internal static string OneRowValue(
+        Gen gen, Sfc32 prng, Ctx ctx, List<long?>? instants = null)
     {
-        if (DynamicAddress.IsDynamicTemplate(gen))
-        {
-            DynamicTemplate.Addresses addresses = AddressesOf(gen, ctx);
-            gen = addresses.GenOf(addresses.At(row));
-        }
-
-        // A formula or a date offset reads the row's own columns and lays nothing out.
-        if (BranchDerived.IsRowLocal(gen))
-        {
-            return BranchDerived.Values(
-                gen, 1, prng, ctx with { ColumnRow = row, OneRow = true }, null, instants);
-        }
-
-        // A repeating gen built for one row deals its lengths under a key drawn from this generator.
-        if (Repeat.Parse(gen.Attrs) is { } repeat)
-        {
-            return RepeatValues(gen, repeat, 1, prng, ctx, null);
-        }
-
-        return Finish(
-            Generate(gen, 1, prng, ctx, instants, _ => row), gen.Attrs, prng, flags ?? new bool[1],
-            instants,
-            // One value, on THIS row — what `missing_when=` needs to read a sibling.
-            ctx, _ => row);
+        IReadOnlyList<string> built = ColumnValues(gen, 1, prng, ctx, null, null, instants);
+        return built.Count == 0 ? "" : built[0];
     }
 
     /// <summary>
@@ -2800,11 +2770,9 @@ public static class MemoryEngine
         DrawnCell FromGen(Gen gen)
         {
             var instants = new List<long?>(1);
-            IReadOnlyList<string> built = OneRowValues(gen, row, prng, ctx, null, instants);
+            string value = OneRowValue(gen, prng, ctx, instants);
             return new DrawnCell(
-                built.Count == 0 ? "" : built[0],
-                ListItems.SeparatorOf(gen),
-                instants.Count == 0 ? null : instants[0]);
+                value, ListItems.SeparatorOf(gen), instants.Count == 0 ? null : instants[0]);
         }
 
         if (spec.Gen is not null)
@@ -2863,11 +2831,11 @@ public static class MemoryEngine
     }
 
     /// <summary>
-    /// A cell of several parts with the generators that <paramref name="holds"/> names as they were,
-    /// and the others drawn again. One method for every engine, as <see cref="OneScalar"/>.
+    /// A cell of several parts with the ones that <paramref name="holds"/> names as they were, and the
+    /// others drawn again. One method for every engine, as <see cref="OneScalar"/>.
     /// </summary>
     internal static DrawnCell LoosestAgain(
-        CellParts cell, Func<Gen, bool> holds, Sfc32 prng, Ctx ctx, int row)
+        CellParts cell, Func<CellPart, bool> holds, Sfc32 prng, Ctx ctx, int row)
     {
         var value = new System.Text.StringBuilder();
         string? separator = null;
@@ -2879,16 +2847,14 @@ public static class MemoryEngine
                 value.Append(
                     Interpolate.Apply(part.Text, ctx.Config.Inject, new CaseLookup(ctx, row)));
             }
-            else if (holds(part.Gen))
+            else if (holds(part))
             {
                 value.Append(part.Text);
             }
             else
             {
                 Gen gen = DistinctShares.Keeping(part.Gen, part.Dealt.Stays);
-                IReadOnlyList<string> built =
-                    OneRowValues(gen, row, prng, ctx, null, part.Sole ? instants : null);
-                value.Append(built.Count == 0 ? "" : built[0]);
+                value.Append(OneRowValue(gen, prng, ctx, part.Sole ? instants : null));
                 if (part.Sole)
                 {
                     separator = ListItems.SeparatorOf(gen);
@@ -2975,14 +2941,12 @@ public static class MemoryEngine
                 continue;
             }
 
-            var spiked = new bool[rows.Count];
             // With `repeat=` the label is a list parallel to the values, one answer per element.
-            List<string>? perElement = declared.Length == 0 ? null : new List<string>();
+            string[] labels = NoOutliers(rows.Count);
             List<long?>? made = dates is null ? null : new List<long?>(rows.Count);
             IReadOnlyList<string> produced = ColumnValues(
                 gen, rows.Count, prng, ctx,
-                new PerRow.Stream(ctx.Config.Seed, $"{spec.Name}#if{b}", rows), spiked,
-                made, perElement);
+                new PerRow.Stream(ctx.Config.Seed, $"{spec.Name}#if{b}", rows), labels, made);
             for (int p = 0; made is not null && p < made.Count; p++)
             {
                 dates![rows[p]] = made[p];
@@ -2991,9 +2955,7 @@ public static class MemoryEngine
             for (int p = 0; p < rows.Count; p++)
             {
                 values[rows[p]] = (p < produced.Count ? produced[p] : null) ?? "";
-                marks[rows[p]] = perElement is { Count: > 0 }
-                    ? perElement[p]
-                    : spiked[p] ? "true" : "false";
+                marks[rows[p]] = labels[p];
             }
         }
 
@@ -3523,195 +3485,232 @@ public static class MemoryEngine
         return result;
     }
 
-    /// <summary>What a finished value still goes through: the mask and the case transform.</summary>
-    /// <summary>
-    /// The passes that run over a finished column, in this order: outliers, then blanks, then
-    /// formatting.
-    /// </summary>
-    /// <remarks>
-    /// The order is the contract. Spiking after blanking would multiply an empty string, and
-    /// formatting before either would format a value that is about to be replaced.
-    /// </remarks>
-    /// <summary>
-    /// One generator's finished values for a whole column, keyed the way the streaming engine
-    /// keys them.
-    /// </summary>
-    /// <remarks>
-    /// Three shapes, and which one applies is the streaming engine's own split: a LISTED column
-    /// — a <c>text</c> list, a weighted file column, a weighted pack — is laid out exactly over
-    /// the rows and permuted, never picked per row; an independent generator is built ROW BY ROW
-    /// off <c>(seed, streamId, row)</c>, with the modifiers applied inside that loop so
-    /// <c>anomaly=</c> spends the row's own draw; everything else keeps the older shape.
-    /// <para>Without a <paramref name="stream"/> — an inline generator, a nested pack body — all
-    /// three collapse to the last, which is what those callers want.</para>
-    /// </remarks>
-    /// <summary>
-    /// A repeating generator's cells — a LIST per row — wherever the generator is written.
-    /// </summary>
-    /// <remarks>
-    /// A <c>&lt;gen&gt;</c> inside a <c>&lt;switch&gt;</c> or <c>&lt;mix&gt;</c> branch repeats
-    /// exactly as one at the top of a sequence. Only the sequence level used to reach the repeat
-    /// code, so a branch's <c>repeat="1..3"</c> came out as one value a row on this engine — and
-    /// on this engine alone, since the streaming one and the reference build the branch with the
-    /// same code as any other column.
-    /// <para>
-    /// <paramref name="flagTextOut"/> receives one label per element, parallel to the values, when
-    /// the caller names an <c>anomaly_flag</c>; it is left empty when there is nothing to label.
-    /// </para>
-    /// </remarks>
-    internal static IReadOnlyList<string> RepeatValues(
-        Gen gen, Repeat.Spec repeat, int count, Sfc32 prng, Ctx ctx, PerRow.Stream? stream,
-        List<string>? flagTextOut = null)
+    /// <summary>The labels of a column no value of which has been spiked.</summary>
+    private static string[] NoOutliers(int count)
     {
-        // order="sequential" with a fixed repeat: the row's values are decided by its position,
-        // so none of the layout below applies — there is nothing to lay out, and the only draws
-        // are the per-element modifiers'.
-        if (WalkedRepeat(gen, repeat, count, prng, ctx, stream, flagTextOut) is { } walked)
-        {
-            return walked;
-        }
-
-        if (DynamicAddress.IsDynamicTemplate(gen))
-        {
-            return RepeatByAddress(gen, repeat, count, prng, ctx, stream, flagTextOut);
-        }
-
-        PerRow.Stream dealt = DealtStream(stream, count, prng, ctx);
-
-        // A listed column deals every element of every row from one deck and reads the slots the
-        // length deck gave the row; anything drawn takes one sub-stream per element. Which of the
-        // two is the streaming engine's own split.
-        Gen element = new(gen.Type, Repeat.Without(gen.Attrs));
-        Func<int, string, int, string>? modify = ElementModifier(gen, repeat, dealt);
-        if (ListedValues(gen, ctx) is { } listed)
-        {
-            return RepeatKeyed.BuildLayout(
-                repeat, listed.Values, listed.Weights, count, dealt, modify, gen.Attrs, flagTextOut);
-        }
-
-        // A pack whose own body keeps a share is built over the slots — but not under `distinct`,
-        // where a cell chooses its values rather than being dealt them. A cell drawn again keeps the
-        // slots its elements were dealt (HeldElements).
-        if (!repeat.Distinct && gen.Held is null && PackNeedsWholeColumn(element, ctx))
-        {
-            Gen bare = new(gen.Type, NumberGen.WithoutModifiers(element.Attrs));
-            Ctx overSlots = ctx with
-            {
-                Config = ctx.Config.WithSeed(dealt.Seed), ColumnRow = null, OneRow = false,
-            };
-            return RepeatKeyed.BuildBody(
-                repeat, count, dealt,
-                slots => ColumnValues(
-                    bare, slots, prng, overSlots, new PerRow.Stream(dealt.Seed, dealt.Id, null)),
-                modify, gen.Attrs, flagTextOut);
-        }
-
-        // A pack seeds its body from the key the elements are drawn under, which on one row is a
-        // drawn one.
-        Config keyed = gen.Type == "template" ? ctx.Config.WithSeed(dealt.Seed) : ctx.Config;
-        return RepeatKeyed.BuildDraws(
-            repeat, count, dealt, element, gen.Held, ctx.RegexMax,
-            // One element of ONE row, told which row and which element stream it is, as the
-            // streaming engine's one-row build is: a pack body seeds itself from them, and a
-            // distribution reads its parameter off the row.
-            e =>
-            {
-                IReadOnlyList<string> done = Finish(
-                    Generate(
-                        e.Walk is null
-                            ? e.Gen
-                            : e.Gen with { Held = new[] { new HeldElement(null, e.Walk, "") } },
-                        1,
-                        e.Prng,
-                        ctx with
-                        {
-                            Config = keyed, ColumnStreamId = e.StreamId, ColumnRow = e.Row,
-                            OneRow = true,
-                        },
-                        null,
-                        _ => e.Row),
-                    e.Gen.Attrs,
-                    e.Prng,
-                    e.Flag);
-                return done.Count > 0 ? done[0] : "";
-            },
-            flagTextOut);
+        var labels = new string[count];
+        Array.Fill(labels, Modifiers.LabelOf(false));
+        return labels;
     }
 
-    /// <summary>The stream a repeating column is dealt from.</summary>
+    /// <summary>
+    /// <paramref name="count"/> values of a generator: drawn, then spiked, blanked and spelled by the
+    /// attributes that say so (<see cref="Modifiers"/>).
+    /// </summary>
     /// <remarks>
-    /// Its own, when it has one and covers more than a single row. A build with no column of its own
-    /// — an inline generator inside a pack body — or one building a single row is dealt under a key
-    /// drawn from its PRNG, and takes the same road. The ROW stays the run's own either way: a
-    /// <c>&lt;distinct&gt;</c> redrawing row 43 draws the list's elements at row 43.
+    /// This is the in-memory engine's road; the streaming ones reach it a row at a time through
+    /// <see cref="OneRowValue"/>, with a generator that carries no such attribute.
     /// </remarks>
-    private static PerRow.Stream DealtStream(PerRow.Stream? stream, int count, Sfc32 prng, Ctx ctx)
+    /// <param name="stream">
+    /// The column the build belongs to; null for an inline generator or a nested body.
+    /// </param>
+    /// <param name="flags">
+    /// Holds a label for every value and takes what <c>anomaly_flag=</c> says of it — for a list, one
+    /// label per element; or null.
+    /// </param>
+    /// <param name="instants">Takes the date behind each cell; or null.</param>
+    internal static IReadOnlyList<string> ColumnValues(
+        Gen gen, int count, Sfc32 prng, Ctx ctx, PerRow.Stream? stream, string[]? flags = null,
+        List<long?>? instants = null)
     {
-        (string seed, string id, bool keyed) = PerRow.LayoutDraws(stream, ctx.OneRow, count, prng);
-        return keyed
-            ? stream!
-            : new PerRow.Stream(
-                seed,
-                id,
-                stream?.Rows ?? (count == 1 && ctx.ColumnRow is int row ? new[] { row } : ctx.Rows));
+        // A formula or a date offset in a branch reads the row's own columns; it has nothing to
+        // lay out and nothing of the per-row draw below to share.
+        if (BranchDerived.IsRowLocal(gen))
+        {
+            return BranchDerived.Values(gen, count, prng, ctx, stream, instants);
+        }
+
+        Modifiers? own = Modifiers.Of(gen);
+        Gen bare = own is null ? gen : gen.Bare;
+        Func<PerRow.Draws> keyOf = KeyOnce(stream, count, prng, ctx);
+        if (Repeat.Parse(gen.Attrs) is not { } repeat)
+        {
+            IReadOnlyList<string> raws = ValuesAsDrawn(bare, count, prng, ctx, stream, instants);
+            return own is null
+                ? raws
+                : own.FinishValues(gen, raws, stream, ctx, keyOf, flags, instants);
+        }
+
+        Func<int, Modifiers.RawList> listAt =
+            ListsAsDrawn(bare, repeat, count, prng, ctx, stream, keyOf);
+        own ??= Modifiers.None;
+        var result = new string[count];
+        Modifiers.FateDecks? decks = null;
+        long start = 0;
+        for (int i = 0; i < count; i++)
+        {
+            Modifiers.RawList drawn = listAt(i);
+
+            // After the first list: a build that draws its key draws that of the lists first.
+            decks ??= own.DecksOf(keyOf);
+            Modifiers.FinishedList finished = own.FinishList(gen, repeat, drawn, decks, start);
+            start += drawn.Raws.Count;
+            result[i] = Repeat.Join(finished.Texts, repeat);
+            if (flags is not null)
+            {
+                flags[i] = finished.Labels(repeat.Separator);
+            }
+        }
+
+        return result;
     }
+
+    /// <summary>
+    /// The stream a column is laid out on, asked for when something is: a build with no column of its
+    /// own draws it, once.
+    /// </summary>
+    private static Func<PerRow.Draws> KeyOnce(
+        PerRow.Stream? stream, int count, Sfc32 prng, Ctx ctx)
+    {
+        bool oneRow = ctx.OneRow;
+        PerRow.Draws? key = null;
+        return () => key ??= PerRow.LayoutDraws(stream, oneRow, count, prng);
+    }
+
+    /// <summary>Is this one row off a PRNG of its own, with no column to key anything by?</summary>
+    private static bool IsLoneRow(PerRow.Stream? stream, Ctx ctx) =>
+        stream is null && ctx.OneRow && ctx.ColumnRow is not null;
 
     /// <summary>The addresses of a template a column completes, read off the columns beside it.</summary>
     private static DynamicTemplate.Addresses AddressesOf(Gen gen, Ctx ctx) =>
         new(gen, ctx.Locale, ctx.Packs, row => new CaseLookup(ctx, row));
 
-    /// <summary>A repeating template whose address a column completes: the lists of each address apart.</summary>
-    private static IReadOnlyList<string> RepeatByAddress(
-        Gen gen, Repeat.Spec repeat, int count, Sfc32 prng, Ctx ctx, PerRow.Stream? stream,
-        List<string>? flagTextOut)
+    /// <summary>
+    /// A template whose address a column completes, with the address of the one row written out.
+    /// </summary>
+    private static Gen WithAddress(Gen gen, Ctx ctx)
     {
-        var result = new string[count];
-        var labels = new string[count];
-        Array.Fill(labels, "false");
+        DynamicTemplate.Addresses addresses = AddressesOf(gen, ctx);
+        return addresses.GenOf(addresses.At(ctx.RowOf(null, 0)));
+    }
+
+    /// <summary>The lists of a repeating column as they are drawn, asked for one after another.</summary>
+    private static Func<int, Modifiers.RawList> ListsAsDrawn(
+        Gen gen, Repeat.Spec repeat, int count, Sfc32 prng, Ctx ctx, PerRow.Stream? stream,
+        Func<PerRow.Draws> keyOf)
+    {
+        if (!DynamicAddress.IsDynamicTemplate(gen))
+        {
+            return ListsOfOne(gen, repeat, count, prng, ctx, stream, keyOf);
+        }
+
+        if (IsLoneRow(stream, ctx))
+        {
+            return ListsOfOne(WithAddress(gen, ctx), repeat, count, prng, ctx, stream, keyOf);
+        }
+
+        // The address is completed by a column: the lists of each address apart.
+        var lists = new Func<Modifiers.RawList>[count];
         foreach (DynamicTemplate.Part part in DynamicTemplate.Parts(
             gen, count, AddressesOf(gen, ctx), i => ctx.RowOf(stream, i), stream, ctx.OneRow))
         {
-            List<string>? own = flagTextOut is null ? null : new List<string>();
-            IReadOnlyList<string> values = RepeatValues(
-                part.Gen, repeat, part.Positions.Count, prng, ctx with { Rows = part.Rows },
-                part.Stream, own);
-            for (int k = 0; k < part.Positions.Count; k++)
+            int size = part.Positions.Count;
+            Ctx own = ctx with { Rows = part.Rows };
+            Func<int, Modifiers.RawList> listAt = ListsOfOne(
+                part.Gen, repeat, size, prng, own, part.Stream,
+                KeyOnce(part.Stream, size, prng, own));
+            for (int k = 0; k < size; k++)
             {
-                result[part.Positions[k]] = values[k];
-                if (own is not null && k < own.Count)
-                {
-                    labels[part.Positions[k]] = own[k];
-                }
+                int at = k;
+                lists[part.Positions[k]] = () => listAt(at);
             }
         }
 
-        flagTextOut?.AddRange(labels);
-        return result;
+        return position => lists[position]();
     }
+
+    /// <summary>
+    /// The lists of a repeating column whose address, if it has one, is written out.
+    /// </summary>
+    /// <param name="gen">Carries no modifier.</param>
+    /// <param name="keyOf">
+    /// Answers with the stream the column is laid out on; a walk in order never asks for it.
+    /// </param>
+    private static Func<int, Modifiers.RawList> ListsOfOne(
+        Gen gen, Repeat.Spec repeat, int count, Sfc32 prng, Ctx ctx, PerRow.Stream? stream,
+        Func<PerRow.Draws> keyOf)
+    {
+        // order="sequential" with a fixed repeat: the row's values are decided by its number in its
+        // group, so none of the deals below apply: nothing to deal and nothing to draw.
+        if (WalkedElements(gen, repeat, ctx.BaseDir, ctx.Packs.DataRoots) is { } walked)
+        {
+            return position => new Modifiers.RawList(walked(position));
+        }
+
+        // A listed column deals every element of every row from one deck and reads the slots the
+        // length deck gave the row; anything drawn takes one sub-stream per element. Which of the
+        // two is the streaming engine's own split. A build with no column of its own — an inline
+        // generator inside a pack body — keys both decks by a draw and takes the same road.
+        Listed? listed = ListedValues(gen, ctx);
+        PerRow.Draws key = keyOf();
+        Repeat.ILengths deal = stream?.Lengths ?? Repeat.DealOf(repeat, key.Seed, key.Id);
+        int RowAt(int position) => ctx.RowOf(stream, position);
+        if (listed is not null)
+        {
+            return RepeatKeyed.OfListed(listed.Values, listed.Weights, repeat, deal, RowAt, key);
+        }
+
+        // A pack seeds its body from the key the elements are drawn under, which on one row is a
+        // drawn one.
+        Config keyed = gen.Type == "template" ? ctx.Config.WithSeed(key.Seed) : ctx.Config;
+
+        // A pack whose own body keeps a share is built over the slots — but not under `distinct`,
+        // where a cell chooses its values rather than being dealt them, and not for a cell drawn
+        // again, which keeps the slots its elements were dealt (HeldElements).
+        bool redrawn = gen.Held?.Any(element => element.Body is not null) == true;
+        Gen single = new(gen.Type, Repeat.Without(gen.Attrs));
+        if (!repeat.Distinct && !redrawn && PackNeedsWholeColumn(single, ctx))
+        {
+            Ctx overSlots = ctx with { Config = keyed, ColumnRow = null, OneRow = false };
+            return RepeatKeyed.OfBody(
+                deal, count,
+                slots => ColumnValues(
+                    single, slots, prng, overSlots, new PerRow.Stream(key.Seed, key.Id, null)));
+        }
+
+        return RepeatKeyed.OfDraws(
+            gen, deal, RowAt, key, ctx.RegexMax,
+            // One element of ONE row, told which row and which element stream it is, as the
+            // streaming engine's one-row build is: a pack body seeds itself from them, and a
+            // distribution reads its parameter off the row.
+            e =>
+            {
+                IReadOnlyList<string> done = Generate(
+                    e.Gen, 1, e.Prng,
+                    ctx with
+                    {
+                        Config = keyed, ColumnStreamId = e.StreamId, ColumnRow = e.Row, OneRow = true,
+                    },
+                    null,
+                    _ => e.Row);
+                return done.Count > 0 ? done[0] : "";
+            });
+    }
+
+    /// <summary>One list on its own, as it is drawn off <paramref name="prng"/>.</summary>
+    internal static Modifiers.RawList DrawnList(
+        Gen gen, Sfc32 prng, Ctx ctx, PerRow.Stream? stream) =>
+        ListsAsDrawn(
+            gen, Repeat.Parse(gen.Attrs)!.Value, 1, prng, ctx, stream,
+            KeyOnce(stream, 1, prng, ctx))(0);
 
     /// <summary>A template whose address a column completes: the cells of each address apart.</summary>
     private static IReadOnlyList<string> CellsByAddress(
-        Gen gen, int count, Sfc32 prng, Ctx ctx, PerRow.Stream? stream, bool[]? anomalyFlags,
-        List<long?>? instants)
+        Gen gen, int count, Sfc32 prng, Ctx ctx, PerRow.Stream? stream, List<long?>? instants)
     {
         var result = new string[count];
         var dates = new long?[count];
         foreach (DynamicTemplate.Part part in DynamicTemplate.Parts(
             gen, count, AddressesOf(gen, ctx), i => ctx.RowOf(stream, i), stream, ctx.OneRow))
         {
-            var spiked = new bool[part.Positions.Count];
             List<long?>? made = instants is null ? null : new List<long?>(part.Positions.Count);
-            IReadOnlyList<string> values = ColumnValues(
+            IReadOnlyList<string> values = ValuesAsDrawn(
                 part.Gen, part.Positions.Count, prng, ctx with { Rows = part.Rows }, part.Stream,
-                spiked, made);
+                made);
             for (int k = 0; k < part.Positions.Count; k++)
             {
                 int at = part.Positions[k];
                 result[at] = values[k];
-                if (anomalyFlags is not null && at < anomalyFlags.Length)
-                {
-                    anomalyFlags[at] = spiked[k];
-                }
 
                 // A row whose address named a list has a text and no date.
                 dates[at] = made is not null && k < made.Count ? made[k] : null;
@@ -3722,50 +3721,42 @@ public static class MemoryEngine
         return result;
     }
 
-    internal static IReadOnlyList<string> ColumnValues(
-        Gen gen,
-        int count,
-        Sfc32 prng,
-        Ctx ctx,
-        PerRow.Stream? stream,
-        bool[]? anomalyFlags = null,
-        List<long?>? instants = null,
-        List<string>? repeatFlags = null)
+    /// <summary>
+    /// The values of a generator without <c>repeat=</c>, as they are drawn.
+    /// </summary>
+    /// <remarks>
+    /// Three shapes, and which one applies is the streaming engine's own split: a LISTED column
+    /// — a <c>text</c> list, a weighted file column, a weighted pack — is laid out exactly over
+    /// the rows and permuted, never picked per row; an independent generator is built ROW BY ROW
+    /// off <c>(seed, streamId, row)</c>; everything else is built whole.
+    /// <para>Without a <paramref name="stream"/> — an inline generator, a nested pack body — all
+    /// three collapse to the last, which is what those callers want.</para>
+    /// </remarks>
+    private static IReadOnlyList<string> ValuesAsDrawn(
+        Gen gen, int count, Sfc32 prng, Ctx ctx, PerRow.Stream? stream, List<long?>? instants)
     {
-        // A formula or a date offset in a branch reads the row's own columns; it has nothing to
-        // lay out and nothing of the per-row draw below to share.
-        if (BranchDerived.IsRowLocal(gen))
-        {
-            return BranchDerived.Values(gen, count, prng, ctx, stream, instants);
-        }
-
-        if (Repeat.Parse(gen.Attrs) is { } repeat)
-        {
-            return RepeatValues(gen, repeat, count, prng, ctx, stream, repeatFlags);
-        }
-
         if (DynamicAddress.IsDynamicTemplate(gen))
         {
-            return CellsByAddress(gen, count, prng, ctx, stream, anomalyFlags, instants);
+            if (!IsLoneRow(stream, ctx))
+            {
+                return CellsByAddress(gen, count, prng, ctx, stream, instants);
+            }
+
+            gen = WithAddress(gen, ctx);
         }
 
-        // A number's length groups are laid out inside `Generate` (see NumberLengthValues) and
-        // come back bare, so they take the whole-column road below like any other layout and
-        // get their modifiers once, keyed.
+        // A number's length groups are laid out inside `Generate` (see NumberLengthValues), so they
+        // take the whole-column road below like any other layout.
         if (stream is null)
         {
-            return Finish(
-                Generate(gen, count, prng, ctx, instants, i => ctx.RowOf(null, i)), gen.Attrs, prng,
-                anomalyFlags, instants, ctx, i => ctx.RowOf(null, i));
+            return Generate(gen, count, prng, ctx, instants, i => ctx.RowOf(null, i));
         }
 
         // A LISTED column — a text list, a weighted file column, a pack, a plain file — is dealt
         // from a deck, keyed by the column, exactly as the streaming engine deals it.
         if (ListedValues(gen, ctx) is { } list)
         {
-            string[] laid = PerRow.ExactTextLayout(
-                list.Values, list.Weights, count, stream, ctx, prng);
-            return FinishKeyed(laid, gen, prng, anomalyFlags, stream, ctx);
+            return PerRow.ExactTextLayout(list.Values, list.Weights, count, stream, ctx, prng);
         }
 
         // `sample="exact"` on a quantile read deals the distribution's strata instead of drawing
@@ -3782,21 +3773,19 @@ public static class MemoryEngine
                 swept[i] = Quantile.ExactAt(source, decimals, stream.Seed, stream.Id, i);
             }
 
-            return FinishKeyed(swept, gen, prng, anomalyFlags, stream, ctx);
+            return swept;
         }
 
         // Two types the streaming engine builds INLINE: the value follows the position, and only
         // the one draw that perturbs it is keyed by the row.
         if (gen.Type == "timeseries")
         {
-            return FinishKeyed(
-                TimeseriesKeyed(gen.Attrs, count, stream), gen, prng, anomalyFlags, stream, ctx);
+            return TimeseriesKeyed(gen.Attrs, count, stream);
         }
 
         if (gen.Type == "pattern")
         {
-            return FinishKeyed(
-                PatternKeyed(gen.Attrs, count, ctx, stream), gen, prng, anomalyFlags, stream, ctx);
+            return PatternKeyed(gen.Attrs, count, ctx, stream);
         }
 
         // A weighted choice inside an advanced_regex — `(?%{RU:70|US:20|DE:10})` — is a quota
@@ -3812,61 +3801,45 @@ public static class MemoryEngine
             var built = new List<string>(count);
             for (int i = 0; i < count; i++)
             {
-                Sfc32 rowPrng = PerRow.RowGenerator(stream, stream.RowAt(i));
-                var one = new bool[1];
-                // One row's instant lands in its own scratch: the inner call knows nothing of
-                // `i`, and a later `missing=` pass has to line up with the values it blanked.
+                // One row's instant lands in its own scratch: the inner call knows nothing of `i`.
                 List<long?>? scratch = instants is null ? null : new List<long?>(1);
                 int here = stream.RowAt(i);
-                IReadOnlyList<string> done = Finish(
-                    Generate(
-                        gen,
-                        1,
-                        rowPrng,
-                        ctx with { ColumnStreamId = stream.Id, ColumnRow = here, OneRow = true },
-                        scratch,
-                        _ => here),
-                    gen.Attrs, rowPrng, one, scratch,
-                    // One value, on ONE row of the run — so the view carries that row rather
-                    // than letting position 0 read row 0 of every sibling.
-                    ctx, _ => here);
+                IReadOnlyList<string> done = Generate(
+                    gen,
+                    1,
+                    PerRow.RowGenerator(stream, here),
+                    ctx with { ColumnStreamId = stream.Id, ColumnRow = here, OneRow = true },
+                    scratch,
+                    _ => here);
                 built.Add(done.Count > 0 ? done[0] : "");
-                if (anomalyFlags is not null)
-                {
-                    anomalyFlags[i] = one[0];
-                }
-
                 instants?.Add(scratch is { Count: > 0 } ? scratch[0] : null);
             }
 
             return built;
         }
 
-        return FinishKeyed(
-            Generate(
-                gen,
-                count,
-                prng,
-                // `OneRow` is NOT set here: this is the whole-column path, and a pack that
-                // needs the WHOLE column in a run of count="1" is a column-wide build that
-                // happens to hold one row. Salting its body's seed with that row made this
-                // engine answer differently from the streaming ones. The row is still carried,
-                // because a pack body built for one row runs its own sequences through this
-                // same path and inherits `OneRow` from the build around it.
-                ctx with
-                {
-                    ColumnStreamId = stream.Id,
-                    ColumnRow = count == 1 ? stream.RowAt(0) : null,
-                },
-                // The sink goes down this path too. A WALKED date is never built row by row — it
-                // reads the position, not the randomness — so a keyed build of one lands here, and
-                // with no sink its instants were never kept: the offset fell back to reading the
-                // printed text, and a source with format="YYYY-MM-DD" put every offset at
-                // midnight.
-                instants,
-                stream.RowAt,
-                stream),
-            gen, prng, anomalyFlags, stream, ctx, instants);
+        return Generate(
+            gen,
+            count,
+            prng,
+            // `OneRow` is NOT set here: this is the whole-column path, and a pack that needs the
+            // WHOLE column in a run of count="1" is a column-wide build that happens to hold one
+            // row. Salting its body's seed with that row made this engine answer differently from
+            // the streaming ones. The row is still carried, because a pack body built for one row
+            // runs its own sequences through this same path and inherits `OneRow` from the build
+            // around it.
+            ctx with
+            {
+                ColumnStreamId = stream.Id,
+                ColumnRow = count == 1 ? stream.RowAt(0) : null,
+            },
+            // The sink goes down this path too. A WALKED date is never built row by row — it reads
+            // the position, not the randomness — so a keyed build of one lands here, and with no
+            // sink its instants were never kept: the offset fell back to reading the printed text,
+            // and a source with format="YYYY-MM-DD" put every offset at midnight.
+            instants,
+            stream.RowAt,
+            stream);
     }
 
     /// <summary>
@@ -3903,9 +3876,6 @@ public static class MemoryEngine
     /// through the same one-row build the streaming engine runs on the gen pinned to that group.
     /// Without a column of its own (an inline build, a one-row build), the key comes from the PRNG
     /// and the digits follow it in order.
-    /// <para>The digits come back BARE. <c>anomaly=</c>, <c>missing=</c>, <c>mask=</c> and
-    /// <c>case=</c> belong to the caller, applied once over the column — see
-    /// <see cref="NumberGen.PinLength"/>, which drops them from the pinned gen.</para>
     /// </remarks>
     private static IReadOnlyList<string> NumberLengthValues(
         Gen gen,
@@ -3925,7 +3895,7 @@ public static class MemoryEngine
         var result = new string[count];
         for (int i = 0; i < count; i++)
         {
-            Gen pinned = new(gen.Type, NumberGen.PinLength(gen.Attrs, lengths[deck.CategoryAt(i)]));
+            Gen pinned = new(gen.Type, NumberGen.WithLength(gen.Attrs, lengths[deck.CategoryAt(i)]));
             IReadOnlyList<string> done;
             if (keyed)
             {
@@ -3950,110 +3920,6 @@ public static class MemoryEngine
         }
 
         return result;
-    }
-
-    /// <summary>
-    /// <see cref="Finish"/>, with the two modifier draws taken from the column's own
-    /// <c>#anom</c> and <c>#miss</c> streams, keyed by the row, wherever the streaming engines
-    /// take them from there.
-    /// </summary>
-    /// <remarks>
-    /// That is every column built WHOLE — an inline type, a pack, a file, a body's share, a
-    /// number's length groups, a walk in order, an exact quantile sweep, a row link — because the
-    /// streaming engines lay those out and then apply both modifiers on the keyed streams, a row
-    /// at a time. Only a one-row build draws them off its own PRNG: that PRNG is the row's seekable
-    /// stream, which is exactly what the streaming engines hand the same build. An http column is
-    /// the exception that is not laid out: the streaming engines resolve it a row at a time, so its
-    /// modifiers follow that build's stream. This engine used to key only the inline types, and
-    /// blanked and spiked different rows of a pack or a file than the streaming engines did.
-    /// </remarks>
-    private static IReadOnlyList<string> FinishKeyed(
-        IReadOnlyList<string> values,
-        Gen gen,
-        Sfc32 prng,
-        bool[]? anomalyFlags,
-        PerRow.Stream stream,
-        Ctx? cols = null,
-        List<long?>? instants = null) =>
-        KeysModifierDraws(gen, cols)
-            ? FinishWith(values, gen.Attrs, anomalyFlags, stream, cols, instants)
-            : Finish(values, gen.Attrs, prng, anomalyFlags, instants, cols);
-
-    /// <summary>Whether a build with a column of its own keys its modifier draws by the row.</summary>
-    private static bool KeysModifierDraws(Gen gen, Ctx? ctx) =>
-        PerRow.InlineAnomalyTypes.Contains(gen.Type)
-        || (ctx?.OneRow != true && gen.Type != "http");
-
-    /// <summary>
-    /// <see cref="Finish"/>, with the anomaly and missing draws taken from a stream rather than
-    /// in order.
-    /// </summary>
-    private static IReadOnlyList<string> FinishWith(
-        IReadOnlyList<string> values,
-        IReadOnlyDictionary<string, string> attrs,
-        bool[]? anomalyFlags,
-        PerRow.Stream stream,
-        Ctx? cols = null,
-        List<long?>? instants = null)
-    {
-        var result = new List<string>(values);
-
-        Imperfections.Anomaly? anomaly = Imperfections.ParseAnomaly(attrs);
-        if (anomaly is { } a)
-        {
-            for (int i = 0; i < result.Count; i++)
-            {
-                bool selected = a.Probability > 0
-                    && PerRow.PurposeDraw(stream, "#anom", stream.RowAt(i)) < a.Probability;
-                // The flag says what happened off the very draw that did it: a selected word, or
-                // a number the spike printed the same, is left as it was, so it is not an outlier.
-                string? outlier = selected ? Imperfections.SpikeOf(result[i], a.Factor) : null;
-                if (anomalyFlags is not null && i < anomalyFlags.Length)
-                {
-                    anomalyFlags[i] = outlier is not null;
-                }
-
-                if (outlier is not null)
-                {
-                    result[i] = outlier;
-                }
-            }
-        }
-
-        Imperfections.Missing? missing = Imperfections.ParseMissing(attrs);
-        if (missing is { } m && m.Probability > 0)
-        {
-            for (int i = 0; i < result.Count; i++)
-            {
-                // The eligibility test comes BEFORE the draw — see `ApplyMissing`.
-                if (!MissingRowEligible(
-                        m.When, cols?.HasSibling, cols?.SiblingAt, cols?.ItemsOf, stream.RowAt(i),
-                        result[i]))
-                {
-                    continue;
-                }
-
-                if (PerRow.PurposeDraw(stream, "#miss", stream.RowAt(i)) < m.Probability)
-                {
-                    result[i] = m.Token;
-                    // A blanked cell has no spike left to label. `anomaly_flag` is the ground
-                    // truth an outlier detector is scored against, and the anomalies page
-                    // promises the flag and the spike "can never disagree".
-                    if (anomalyFlags is not null && i < anomalyFlags.Length)
-                    {
-                        anomalyFlags[i] = false;
-                    }
-
-                    // Nor a date for a column measuring from this one to start at.
-                    if (instants is not null && i < instants.Count && instants[i] is not null)
-                    {
-                        instants[i] = Instants.NoDate;
-                    }
-                }
-            }
-        }
-
-        return FormatValues(result, attrs);
     }
 
     /// <summary>
@@ -4270,137 +4136,6 @@ public static class MemoryEngine
     }
 
     /// <summary>
-    /// <c>anomaly=</c>, <c>missing=</c> and the formatting layer for ONE element of a repeating
-    /// LISTED column.
-    /// </summary>
-    /// <remarks>
-    /// The two probability draws come off the row's <c>#anom</c> and <c>#miss</c> streams with a
-    /// budget of the row's maximum length, so element k always gets the same uniform however
-    /// long its row turned out to be.
-    /// </remarks>
-    private static Func<int, string, int, string>? ElementModifier(
-        Gen gen, Repeat.Spec spec, PerRow.Stream stream)
-    {
-        Imperfections.Anomaly? anomaly = Imperfections.ParseAnomaly(gen.Attrs);
-        Imperfections.Missing? missing = Imperfections.ParseMissing(gen.Attrs);
-        string? mask = gen.Attrs.GetValueOrDefault("mask");
-        string? kase = gen.Attrs.GetValueOrDefault("case");
-        bool hasAnomaly = anomaly is { Probability: > 0 };
-        bool hasMissing = missing is { Probability: > 0 };
-        bool hasFormat = mask is not null || (kase is not null && Transforms.IsCaseTransform(kase));
-        if (!hasAnomaly && !hasMissing && !hasFormat)
-        {
-            return null;
-        }
-
-        int budget = Math.Max(1, spec.Max);
-        Func<int, int, double>? anomalyAt =
-            hasAnomaly ? RepeatKeyed.ElementUniforms(stream, "#anom", budget) : null;
-        Func<int, int, double>? missingAt =
-            hasMissing ? RepeatKeyed.ElementUniforms(stream, "#miss", budget) : null;
-
-        return (row, value, k) =>
-        {
-            string result = value;
-            if (anomalyAt is not null && anomalyAt(row, k) < anomaly!.Value.Probability)
-            {
-                result = Imperfections.SpikeOf(result, anomaly.Value.Factor) ?? result;
-            }
-
-            if (missingAt is not null && missingAt(row, k) < missing!.Value.Probability)
-            {
-                result = missing.Value.Token;
-            }
-
-            return Transforms.FormatCell(mask, kase, result);
-        };
-    }
-
-    internal static IReadOnlyList<string> Finish(
-        IReadOnlyList<string> values, IReadOnlyDictionary<string, string> attrs, Sfc32 prng,
-        bool[]? anomalyFlags = null, List<long?>? instants = null,
-        // What `missing_when=` reads when it names another column, and which row of the run each
-        // position of this build sits on. `rowAt` of null means the position IS the row.
-        Ctx? cols = null, Func<int, int>? rowAt = null)
-    {
-        var result = new List<string>(values);
-
-        Imperfections.Anomaly? anomaly = Imperfections.ParseAnomaly(attrs);
-        if (anomaly is not null)
-        {
-            Imperfections.ApplyAnomaly(result, anomaly.Value, prng, anomalyFlags);
-        }
-
-        Imperfections.Missing? missing = Imperfections.ParseMissing(attrs);
-        if (missing is not null)
-        {
-            var before = new List<string>(result);
-            Imperfections.ApplyMissing(
-                result,
-                missing.Value,
-                prng,
-                missing.Value.When is null
-                    ? null
-                    : (i, value) => MissingRowEligible(
-                        missing.Value.When, cols?.HasSibling, cols?.SiblingAt, cols?.ItemsOf,
-                        rowAt is null ? i : rowAt(i), value));
-            // A cell `missing=` blanked no longer shows the date it was built from, so the instant
-            // behind it goes too — otherwise a column measuring from this one would produce a date
-            // on a row whose source says nothing. `mask=`/`case=` below change only the SPELLING,
-            // which is exactly what the instant outlives.
-            if (instants is not null)
-            {
-                for (int i = 0; i < Math.Min(result.Count, instants.Count); i++)
-                {
-                    if (result[i] != before[i] && instants[i] is not null)
-                    {
-                        instants[i] = Instants.NoDate;
-                    }
-                }
-            }
-
-            // And the ground-truth flag goes with it, for the same reason. `anomaly_flag` is sold
-            // as the label an outlier detector is scored against, and the anomalies page promises
-            // the flag and the spike "can never disagree" — but a blanked cell HAS no spike to
-            // agree with.
-            if (anomalyFlags is not null)
-            {
-                for (int i = 0; i < Math.Min(result.Count, anomalyFlags.Length); i++)
-                {
-                    if (result[i] != before[i])
-                    {
-                        anomalyFlags[i] = false;
-                    }
-                }
-            }
-        }
-
-        return FormatValues(result, attrs);
-    }
-
-    /// <summary>
-    /// <c>case=</c> and <c>mask=</c>, which reach the same code the <c>|upper</c> and
-    /// <c>|mask:</c> filters do so the three ways of asking cannot drift apart.
-    /// </summary>
-    private static IReadOnlyList<string> FormatValues(
-        List<string> result, IReadOnlyDictionary<string, string> attrs)
-    {
-        string? mask = attrs.GetValueOrDefault("mask");
-        string? kase = attrs.GetValueOrDefault("case");
-        if (mask is null && kase is null)
-        {
-            return result;
-        }
-
-        for (int i = 0; i < result.Count; i++)
-        {
-            result[i] = Transforms.FormatCell(mask, kase, result[i]);
-        }
-
-        return result;
-    }
-
-    /// <summary>
     /// Element <c>index mod N</c>, or a refusal once the data runs out under <c>cycle="false"</c>.
     /// </summary>
     /// <remarks>
@@ -4501,81 +4236,6 @@ public static class MemoryEngine
             : SplitText(gen.Attrs.GetValueOrDefault("value", ""));
         bool cycle = gen.Attrs.GetValueOrDefault("cycle") != "false";
         return row => SequentialRow(list, row, walk.Max, cycle);
-    }
-
-    /// <summary>
-    /// A fixed <c>repeat="N"</c> riding <c>order="sequential"</c>, or null when this is not that
-    /// column.
-    /// </summary>
-    /// <remarks>
-    /// Each element takes <c>missing=</c>, <c>anomaly=</c> and the formatting layer on its own and
-    /// is labelled on its own, off the same <c>#miss</c>/<c>#anom</c> draws the streaming engine
-    /// reads. The walk used to be returned joined and untouched: every modifier was ignored here,
-    /// while the streaming engine blanked or re-cased the whole cell and never spiked it.
-    /// <para>
-    /// <paramref name="flagTextOut"/> receives one label per element, parallel to the values, when
-    /// the column names an <c>anomaly_flag</c> and has an <c>anomaly=</c> to label; it is left
-    /// empty otherwise, so the caller keeps its plain <c>false</c> per row.
-    /// </para>
-    /// </remarks>
-    private static IReadOnlyList<string>? WalkedRepeat(
-        Gen gen, Repeat.Spec spec, int count, Sfc32 prng, Ctx ctx, PerRow.Stream? stream,
-        List<string>? flagTextOut)
-    {
-        Func<int, IReadOnlyList<string>>? elementsAt =
-            WalkedElements(gen, spec, ctx.BaseDir, ctx.Packs.DataRoots);
-        if (elementsAt is null)
-        {
-            return null;
-        }
-
-        var probeStream = new PerRow.Stream("", "", null);
-        bool wantsModifier = ElementModifier(gen, spec, probeStream) is not null;
-        bool wantsFlag = flagTextOut is not null
-            && RepeatKeyed.ElementFlag(gen.Attrs, spec, probeStream) is not null;
-        var result = new List<string>(count);
-
-        // Nothing to apply: no draw is taken, so a walk without modifiers is exactly what it was.
-        if (!wantsModifier && !wantsFlag)
-        {
-            for (int i = 0; i < count; i++)
-            {
-                result.Add(Repeat.Join(elementsAt(i), spec));
-            }
-
-            return result;
-        }
-
-        PerRow.Stream dealt = DealtStream(stream, count, prng, ctx);
-        Func<int, string, int, string>? modify = ElementModifier(gen, spec, dealt);
-        Func<int, string, int, bool>? flag =
-            wantsFlag ? RepeatKeyed.ElementFlag(gen.Attrs, spec, dealt) : null;
-        for (int i = 0; i < count; i++)
-        {
-            int row = dealt.RowAt(i);
-            IReadOnlyList<string> raws = elementsAt(i);
-            var parts = new List<string>(raws.Count);
-            for (int k = 0; k < raws.Count; k++)
-            {
-                parts.Add(modify is null ? raws[k] : modify(row, raws[k], k));
-            }
-
-            result.Add(Repeat.Join(parts, spec));
-            if (flag is not null)
-            {
-                var marks = new List<string>(raws.Count);
-                for (int k = 0; k < raws.Count; k++)
-                {
-                    marks.Add(flag(row, raws[k], k) ? "true" : "false");
-                }
-
-                // A parallel list of true/false joins with the separator alone, as every other
-                // repeating column's flag does.
-                flagTextOut!.Add(string.Join(spec.Separator, marks));
-            }
-        }
-
-        return result;
     }
 
     internal static IReadOnlyList<string> SplitText(string value) =>

@@ -196,7 +196,7 @@ def _redraw_loosest(
         if part.gen is None:
             read = memory.case_data_reader(part.text, run)
             value += part.text if read is None else read(row)
-        elif firmness_of(part.gen) < loose:
+        elif part.firmness(firmness_of) < loose:
             value += part.text
         else:
             gen = distinct_shares.keeping_pick(

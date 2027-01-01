@@ -62,6 +62,11 @@ def merged_ties(ties: Iterable[RowTies]) -> RowTies:
     )
 
 
+def reads_own_value(when: str | None) -> bool:
+    """Does this ``missing_when=`` ask about the very value it may blank?"""
+    return when is not None and any(_columns_in(when, MISSING_VALUE_NAME.__eq__))
+
+
 def ties_of_gen(gen: Gen, is_column: IsColumn, moves: IsColumn) -> RowTies:
     """What one generator answers to. ``moves`` names the columns the same ``uniq`` rearranges."""
     columns = _columns_read_by(gen, is_column)
@@ -70,7 +75,7 @@ def ties_of_gen(gen: Gen, is_column: IsColumn, moves: IsColumn) -> RowTies:
     # `_value` is the cell itself, so the truth is about the pair of them, and only the same values
     # beside it keep it. A fellow column that moves too keeps the truth by its value, unless it is
     # the only thing the condition reads: then the truth goes with it.
-    by_value = when is not None and any(_columns_in(when, MISSING_VALUE_NAME.__eq__))
+    by_value = reads_own_value(when)
     if by_value:
         held = tested
     else:

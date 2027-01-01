@@ -18,19 +18,18 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
-use super::branch_derived;
 use super::built_columns::BuiltColumns;
+use super::column_values::{column_values, Wanted};
 use super::date_keeper::{DateKeeper, FieldDates};
 use super::dealt_parts;
 use super::distinct_shares::{self, JointDecks, Picks};
 use super::drawn_values::{drawn_gen, drawn_name, is_kept_beside};
-use super::dynamic_template;
 use super::group_members::{group_members, GroupCells, RecordCells, RecordField};
 use super::held_elements::{Dealt, HeldAt, HeldColumn, HeldElement};
+use super::modifiers::{flag_name_of, label_of};
 use super::pack_generator;
 use super::per_row;
 use super::pool_picks::{self, Cells, Reference};
-use super::repeat_keyed;
 use super::row_pool;
 use super::switch_branches::{bodies, Branches};
 use super::{invalid, not_ported, EngineError, EngineResult, RowSource};
@@ -39,20 +38,18 @@ use crate::date;
 use crate::distribution::deck::{self, Deck};
 use crate::expr::evaluate;
 use crate::format::interpolate::{self, names_in, Lookup};
-use crate::format::transforms;
 use crate::format::whitespace::{self, Trimmed};
 use crate::generators::accumulate;
-use crate::generators::date_offset::{self, Instant, NO_DATE};
+use crate::generators::date_offset::{self, Instant};
 use crate::generators::formula;
 use crate::generators::stat;
 use crate::generators::{
-    advanced_regex, counter, file, imperfections, number, quantile, regex, repeat, symbol,
+    advanced_regex, counter, file, imperfections, number, quantile, regex, symbol,
 };
 use crate::model::{
     Branch, Case, CasePart, Config, Field, Gen, Item, Line, Mix, PoolSpec, SequenceSpec, Source,
     Switch,
 };
-use crate::packs::dynamic_address::is_dynamic_template;
 use crate::packs::DataPacks;
 use crate::parser::ast::Element;
 use crate::parser::config_builder::DEFAULT_INJECT;
@@ -173,6 +170,9 @@ pub struct Env<'a> {
     /// What the parts of a cell were dealt, by column and row, for the columns that must keep it
     /// ([`dealt_parts`]): each has its place here before it is built.
     dealt_parts: RefCell<BTreeMap<String, HashMap<usize, Vec<DealtPart>>>>,
+    /// Which values `missing_when=` picked, by the stream of the column and the place in it, for the
+    /// columns whose condition asks about the value itself ([`modifiers`](super::modifiers)).
+    eligible: RefCell<BTreeMap<String, Vec<bool>>>,
     /// The most rows this build can ever have, for a pool built again on every row.
     pub(super) most_rows: Option<usize>,
 }
@@ -215,6 +215,7 @@ impl<'a> Env<'a> {
             lists: RefCell::new(row_pool::Lists::default()),
             joint_decks: RefCell::default(),
             dealt_parts: RefCell::default(),
+            eligible: RefCell::default(),
             most_rows: None,
         }
     }
@@ -244,6 +245,18 @@ impl<'a> Env<'a> {
     /// has no cell.
     pub(super) fn parts_dealt(&self, name: &str, row: usize) -> Option<Vec<DealtPart>> {
         self.dealt_parts.borrow().get(name)?.get(&row).cloned()
+    }
+
+    /// Keep which values of a column its `missing_when=` picked.
+    pub(super) fn note_eligible(&self, stream_id: &str, eligible: Vec<bool>) {
+        let mut noted = self.eligible.borrow_mut();
+        noted.insert(stream_id.to_string(), eligible);
+    }
+
+    /// Did `missing_when=` pick the value at this place of a column? `None` where the condition does
+    /// not ask about the value, so that another one may be drawn there.
+    pub(super) fn was_eligible(&self, stream_id: &str, place: usize) -> Option<bool> {
+        self.eligible.borrow().get(stream_id)?.get(place).copied()
     }
 
     fn keeps_parts(&self, name: &str) -> bool {
@@ -457,18 +470,6 @@ impl Lookup for BesideRow<'_> {
     fn value(&self, name: &str) -> String {
         let text = self.columns.text(name, self.row);
         text.map(Cow::into_owned).unwrap_or_default()
-    }
-}
-
-/// The absolute row behind each position of a build, and where to read siblings from.
-pub(super) struct SiblingScope<'a> {
-    pub rows: &'a [usize],
-    pub siblings: &'a dyn Siblings,
-}
-
-impl SiblingScope<'_> {
-    fn row_at(&self, position: usize) -> usize {
-        self.rows.get(position).copied().unwrap_or(position)
     }
 }
 
@@ -1449,84 +1450,35 @@ pub(super) fn build_columns_into(
             }
 
             Source::Gen(gen) => {
-                let mut anomaly_flags = vec![false; applicable];
                 let stream = column_stream(&spec.name);
-                let flag_named = gen
-                    .attr("anomaly_flag")
-                    .map(whitespace::trim)
-                    .is_some_and(|f| !f.is_empty());
-                // With `repeat` the anomaly label is a LIST parallel to the values, saying
-                // which ELEMENT spiked rather than merely that one did.
-                let mut repeat_flags: Option<Vec<String>> = None;
-                let values = match repeat::parse(&gen.attrs)? {
-                    // With `repeat` the anomaly label is a LIST parallel to the values, built
-                    // by the same road a repeat takes wherever it is written.
-                    Some(repeat_spec) => {
-                        let mut collected = flag_named.then(Vec::new);
-                        let built = repeat_values(
-                            gen,
-                            &repeat_spec,
-                            applicable,
-                            prng,
-                            env,
-                            Some(&stream),
-                            collected.as_mut(),
-                            env,
-                        )?;
-                        repeat_flags = collected;
-                        built
-                    }
-                    None => column_values_into(
-                        gen,
-                        applicable,
-                        prng,
-                        env,
-                        Some(&stream),
-                        Some(&mut anomaly_flags),
-                        dates.of_value(),
-                        Some(Neighbours {
-                            siblings: env,
-                            rows: &[],
-                        }),
-                    )?,
+                let beside = Neighbours {
+                    siblings: env,
+                    rows: &[],
                 };
+                // The ground-truth companion: which values the run spiked. It shares the parent
+                // mask, so the label is absent exactly where the value is — a detector trained on
+                // this cannot learn from a label the data never had. With `repeat` the label is a
+                // LIST parallel to the values, saying which ELEMENT spiked rather than merely that
+                // one did.
+                let flag_name = flag_name_of(gen)?;
+                let mut labels = flag_name.is_some().then(Vec::new);
+                let wanted = Wanted {
+                    labels: labels.as_mut(),
+                    instants: dates.of_value(),
+                };
+                let values =
+                    column_values(gen, applicable, prng, env, Some(&stream), beside, wanted)?;
                 columns.insert(spec.name.clone(), spread(&rows, values, count));
                 dates.publish(&rows, count);
                 // A child compares what this column drew, so a column whose cells print
                 // something else is built a second time without what happens after the draw.
                 if let Some(drawn) = drawn_gen(spec, env.readers) {
-                    let values = column_values(
-                        &drawn,
-                        applicable,
-                        prng,
-                        env,
-                        Some(&stream),
-                        None,
-                        Some(Neighbours {
-                            siblings: env,
-                            rows: &[],
-                        }),
-                    )?;
+                    let (own, wanted) = (Some(&stream), Wanted::default());
+                    let values = column_values(&drawn, applicable, prng, env, own, beside, wanted)?;
                     columns.insert(drawn_name(&spec.name), spread(&rows, values, count));
                 }
-
-                if let Some(flag_name) = gen
-                    .attr("anomaly_flag")
-                    .map(whitespace::trim)
-                    .filter(|f| !f.is_empty())
-                {
-                    // The ground-truth companion: which rows the run chose to spike. It
-                    // shares the parent mask, so the label is absent exactly where the value
-                    // is — a detector trained on this cannot learn from a label the data
-                    // never had. With `repeat` the label is a LIST parallel to the values,
-                    // saying which ELEMENT spiked rather than merely that one did.
-                    let labels = repeat_flags.unwrap_or_else(|| {
-                        anomaly_flags
-                            .into_iter()
-                            .map(|on| if on { "true" } else { "false" }.to_string())
-                            .collect()
-                    });
-                    columns.insert(flag_name.to_string(), spread(&rows, labels, count));
+                if let Some((flag_name, labels)) = flag_name.zip(labels) {
+                    columns.insert(flag_name, spread(&rows, labels, count));
                 }
             }
 
@@ -1641,6 +1593,10 @@ pub(super) fn build_columns_into(
                 // is how the streaming engine numbers them.
                 let mut unnamed = 0usize;
                 let sole = sole_item(items);
+                let beside = Neighbours {
+                    siblings: env,
+                    rows: &[],
+                };
 
                 for item in items {
                     match item {
@@ -1656,22 +1612,14 @@ pub(super) fn build_columns_into(
                         }
                         Item::Field(field) => {
                             let part = column_stream(&format!("{}.{}", spec.name, field.name));
-                            produced.push((
-                                field.name.clone(),
-                                column_values_into(
-                                    &field.gen,
-                                    applicable,
-                                    prng,
-                                    env,
-                                    Some(&part),
-                                    None,
-                                    dates.of_field(&field.name),
-                                    Some(Neighbours {
-                                        siblings: env,
-                                        rows: &[],
-                                    }),
-                                )?,
-                            ));
+                            let wanted = Wanted {
+                                labels: None,
+                                instants: dates.of_field(&field.name),
+                            };
+                            let (gen, own) = (&field.gen, Some(&part));
+                            let values =
+                                column_values(gen, applicable, prng, env, own, beside, wanted)?;
+                            produced.push((field.name.clone(), values));
                         }
                         Item::Gen(gen) => {
                             let part = column_stream(&format!("{}#p{unnamed}", spec.name));
@@ -1687,18 +1635,18 @@ pub(super) fn build_columns_into(
                                 )?
                             } else {
                                 let whole = sole.is_some_and(|s| std::ptr::eq(s, gen));
-                                column_values_into(
+                                let wanted = Wanted {
+                                    labels: None,
+                                    instants: dates.of_value().filter(|_| whole),
+                                };
+                                column_values(
                                     gen,
                                     applicable,
                                     prng,
                                     env,
                                     Some(&part),
-                                    None,
-                                    dates.of_value().filter(|_| whole),
-                                    Some(Neighbours {
-                                        siblings: env,
-                                        rows: &[],
-                                    }),
+                                    beside,
+                                    wanted,
                                 )?
                             };
                             for (cell, value) in composed.iter_mut().zip(values) {
@@ -1761,22 +1709,17 @@ pub(super) fn build_columns_into(
                 let mut produced: Vec<(String, Vec<String>)> = Vec::with_capacity(fields.len());
                 for field in fields {
                     let stream = column_stream(&format!("{}.{}", spec.name, field.name));
-                    produced.push((
-                        field.name.clone(),
-                        column_values_into(
-                            &field.gen,
-                            applicable,
-                            prng,
-                            env,
-                            Some(&stream),
-                            None,
-                            dates.of_field(&field.name),
-                            Some(Neighbours {
-                                siblings: env,
-                                rows: &[],
-                            }),
-                        )?,
-                    ));
+                    let beside = Neighbours {
+                        siblings: env,
+                        rows: &[],
+                    };
+                    let wanted = Wanted {
+                        labels: None,
+                        instants: dates.of_field(&field.name),
+                    };
+                    let (gen, own) = (&field.gen, Some(&stream));
+                    let values = column_values(gen, applicable, prng, env, own, beside, wanted)?;
+                    produced.push((field.name.clone(), values));
                 }
                 let fields: Vec<&Field> = fields.iter().collect();
                 keep_field_cuts(env, spec, &fields);
@@ -2013,7 +1956,7 @@ fn enforce_distinct(
                     value: &produced[*slot].1[k],
                     firmness: member.firmness,
                     missed: &member.missed,
-                    keeps: member.keeps(k),
+                    keeps: member.keeps(k, env),
                 })
                 .collect();
             let redraw = |m: usize, attempt: usize, keep: Keep| {
@@ -2535,187 +2478,6 @@ pub(super) fn uniq_group_message(label: &str, need: usize, available: usize) -> 
     )
 }
 
-/// The passes that run over a FINISHED column, in this order: outliers, then
-/// blanks, then formatting.
-///
-/// The order is the contract. Spiking after blanking would multiply an empty
-/// string, and formatting before either would format a value that is about to be
-/// replaced.
-pub(super) fn finish(
-    values: Vec<String>,
-    attrs: &BTreeMap<String, String>,
-    prng: &mut Sfc32,
-    anomaly_flags: Option<&mut [bool]>,
-    cols: ColumnsView<'_>,
-) -> EngineResult<Vec<String>> {
-    finish_into(values, attrs, prng, anomaly_flags, None, cols)
-}
-
-/// `finish`, also clearing the instant behind any cell `missing=` blanked.
-///
-/// A blanked cell no longer shows the date it was built from, so a column
-/// measuring from this one must find nothing there rather than produce a date on
-/// a row whose source says nothing. `mask=`/`case=` change only the SPELLING,
-/// which is exactly what the instant outlives.
-pub(super) fn finish_into(
-    mut values: Vec<String>,
-    attrs: &BTreeMap<String, String>,
-    prng: &mut Sfc32,
-    mut anomaly_flags: Option<&mut [bool]>,
-    instants: Option<&mut Vec<Instant>>,
-    cols: ColumnsView<'_>,
-) -> EngineResult<Vec<String>> {
-    if let Some(anomaly) = imperfections::parse_anomaly(attrs)? {
-        imperfections::apply_anomaly(&mut values, anomaly, prng, anomaly_flags.as_deref_mut());
-    }
-    if let Some(missing) = imperfections::parse_missing(attrs)? {
-        let before = values.clone();
-        let when = missing.when.as_deref();
-        let row_of = |position: usize| cols.map_or(position, |view| view.row_at(position));
-        let mut eligible =
-            |position: usize, value: &str| missing_eligible(when, cols, &row_of, position, value);
-        imperfections::apply_missing(&mut values, &missing, prng, Some(&mut eligible))?;
-        if let Some(sink) = instants {
-            for i in 0..values.len().min(sink.len()) {
-                if values[i] != before[i] {
-                    sink[i] = sink[i].map(|_| NO_DATE);
-                }
-            }
-        }
-        // And the ground-truth flag goes with it, for the same reason. `anomaly_flag` is
-        // sold as the label an outlier detector is scored against, and the anomalies page
-        // promises the flag and the spike "can never disagree" — but a blanked cell HAS no
-        // spike to agree with.
-        if let Some(flags) = anomaly_flags.as_deref_mut() {
-            for i in 0..values.len().min(flags.len()) {
-                if values[i] != before[i] {
-                    flags[i] = false;
-                }
-            }
-        }
-    }
-    format_values(values, attrs)
-}
-
-/// `mask=` and `case=`, which reach the same code the `|upper` and `|mask:` filters do so the
-/// three ways of asking cannot drift apart.
-fn format_values(
-    values: Vec<String>,
-    attrs: &BTreeMap<String, String>,
-) -> EngineResult<Vec<String>> {
-    if let Some(case) = attrs.get("case").map(String::as_str) {
-        if !transforms::is_case_transform(case) {
-            return invalid(&format!(
-                "case: unknown transform \"{case}\" — expected upper, lower, capitalize or title"
-            ));
-        }
-    }
-    let (mask, case) = (attrs.get("mask"), attrs.get("case"));
-    if mask.is_none() && case.is_none() {
-        return Ok(values);
-    }
-    values
-        .into_iter()
-        .map(|value| {
-            transforms::format_cell(mask.map(String::as_str), case.map(String::as_str), value)
-        })
-        .collect()
-}
-
-/// One column's worth of values, drawn from the shared stream.
-/// `finish`, with the anomaly and missing draws taken from a stream rather than in order.
-///
-/// A cell `missing=` blanks loses its instant here too, as it does in [`finish_into`].
-#[allow(clippy::too_many_arguments)]
-fn finish_with(
-    mut values: Vec<String>,
-    attrs: &BTreeMap<String, String>,
-    prng: &mut Sfc32,
-    mut anomaly_flags: Option<&mut [bool]>,
-    mut instants: Option<&mut Vec<Instant>>,
-    stream: Option<&per_row::Stream>,
-    cols: ColumnsView<'_>,
-) -> EngineResult<Vec<String>> {
-    if let Some(anomaly) = imperfections::parse_anomaly(attrs)? {
-        match stream {
-            Some(s) => {
-                for i in 0..values.len() {
-                    let selected = anomaly.probability > 0.0
-                        && per_row::purpose_draw(s, "#anom", s.row_at(i)) < anomaly.probability;
-                    let outlier = if selected {
-                        imperfections::spike_of(&values[i], anomaly.factor)
-                    } else {
-                        None
-                    };
-                    // What happened, as `apply_anomaly` records it: a selected word, or a
-                    // value the spike prints the same, is left as it was and is no outlier.
-                    if let Some(flags) = anomaly_flags.as_deref_mut() {
-                        flags[i] = outlier.is_some();
-                    }
-                    if let Some(outlier) = outlier {
-                        values[i] = outlier;
-                    }
-                }
-            }
-            None => imperfections::apply_anomaly(&mut values, anomaly, prng, anomaly_flags.take()),
-        }
-    }
-    if let Some(missing) = imperfections::parse_missing(attrs)? {
-        let when = missing.when.as_deref();
-        match stream {
-            Some(s) if missing.probability > 0.0 => {
-                let row_of = |position: usize| s.row_at(position);
-                for (i, value) in values.iter_mut().enumerate() {
-                    // The draw is taken only for an eligible row — see `apply_missing`.
-                    if !missing_eligible(when, cols, &row_of, i, value)? {
-                        continue;
-                    }
-                    if per_row::purpose_draw(s, "#miss", s.row_at(i)) < missing.probability {
-                        *value = missing.token.clone();
-                        if let Some(slot) = instants.as_deref_mut().and_then(|sink| sink.get_mut(i))
-                        {
-                            *slot = slot.map(|_| NO_DATE);
-                        }
-                        // A blanked cell has no spike left to label. `anomaly_flag` is the
-                        // ground truth an outlier detector is scored against, and the
-                        // anomalies page promises the flag and the spike "can never
-                        // disagree".
-                        if let Some(flags) = anomaly_flags.as_deref_mut() {
-                            if i < flags.len() {
-                                flags[i] = false;
-                            }
-                        }
-                    }
-                }
-            }
-            Some(_) => {}
-            None => {
-                let before = values.clone();
-                let row_of = |position: usize| cols.map_or(position, |view| view.row_at(position));
-                let mut eligible = |position: usize, value: &str| {
-                    missing_eligible(when, cols, &row_of, position, value)
-                };
-                imperfections::apply_missing(&mut values, &missing, prng, Some(&mut eligible))?;
-                if let Some(flags) = anomaly_flags.as_deref_mut() {
-                    for i in 0..values.len().min(flags.len()) {
-                        if values[i] != before[i] {
-                            flags[i] = false;
-                        }
-                    }
-                }
-                if let Some(sink) = instants {
-                    for i in 0..values.len().min(sink.len()) {
-                        if values[i] != before[i] {
-                            sink[i] = sink[i].map(|_| NO_DATE);
-                        }
-                    }
-                }
-            }
-        }
-    }
-    format_values(values, attrs)
-}
-
 /// A `<gen type="template">` pointing at a pack that carries its own weights, as its values and
 /// the pack's own integer weights.
 ///
@@ -2766,32 +2528,6 @@ fn weighted_file_values(gen: &Gen, env: &Env) -> EngineResult<Option<Listed>> {
     let roots = env.packs.data_roots();
     Ok(file::load_weighted(&gen.attrs, env.base_dir, roots)?
         .map(|w| (Arc::new(w.values), Arc::from(w.weights))))
-}
-
-/// One generator's finished values for a whole column, keyed the way the streaming engine
-/// keys them.
-///
-/// Three shapes, and which one applies is the streaming engine's own split:
-///
-///   * a LISTED column — a `text` list, a weighted file column, a weighted pack — is laid out
-///     exactly over the rows and permuted, never picked per row;
-///   * an independent generator is built ROW BY ROW off `(seed, stream_id, row)`, with the
-///     modifiers applied inside that loop so `anomaly=` spends the row's own draw;
-///   * everything else keeps the older shape: generate the column, then finish it.
-///
-/// Without a `stream` — an inline generator, a nested pack body — all three collapse to the
-/// last, which is what those callers want.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn column_values(
-    gen: &Gen,
-    count: usize,
-    prng: &mut Sfc32,
-    env: &Env,
-    stream: Option<&per_row::Stream>,
-    anomaly_flags: Option<&mut [bool]>,
-    cols: ColumnsView<'_>,
-) -> EngineResult<Vec<String>> {
-    column_values_into(gen, count, prng, env, stream, anomaly_flags, None, cols)
 }
 
 /// Every name an expression of this sequence can read.
@@ -2898,483 +2634,6 @@ fn names_read(spec: &SequenceSpec) -> BTreeSet<String> {
     names
 }
 
-/// A repeating generator's cells — a LIST per row — wherever the generator is written.
-///
-/// A `<gen>` inside a `<switch>` or `<mix>` branch repeats exactly as one at the top of a
-/// sequence. Only the sequence level used to reach the repeat code, so a branch's
-/// `repeat="1..3"` came out as one value a row on this engine — and on this engine alone, since
-/// the streaming one and the reference build the branch with the same code as any other column.
-///
-/// `siblings` is where an element reads the row's other columns from: this engine's own run, or
-/// the streaming engine's registry when that engine builds one cell through here.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn repeat_values(
-    gen: &Gen,
-    repeat_spec: &repeat::Spec,
-    count: usize,
-    prng: &mut Sfc32,
-    env: &Env,
-    stream: Option<&per_row::Stream>,
-    flag_text_out: Option<&mut Vec<String>>,
-    siblings: &dyn Siblings,
-) -> EngineResult<Vec<String>> {
-    // order="sequential" with a fixed repeat: the row's values are decided by its number in the
-    // column, so none of the layout below applies — there is nothing to lay out, and nothing to
-    // draw beyond what the modifiers ask for.
-    if repeat_spec.min == repeat_spec.max
-        && matches!(gen.gen_type.as_str(), "text" | "file")
-        && gen.attr("order") == Some("sequential")
-    {
-        return walked_repeat_values(gen, repeat_spec, count, prng, env, stream, flag_text_out);
-    }
-    if is_dynamic_template(gen) {
-        return repeat_by_address(
-            gen,
-            repeat_spec,
-            count,
-            prng,
-            env,
-            stream,
-            flag_text_out,
-            siblings,
-        );
-    }
-    // A listed column deals every element of every row from one deck and reads the slots the
-    // length deck gave the row; anything drawn takes one sub-stream per element. Which of the
-    // two is the streaming engine's own split. A build with no column of its own takes the same
-    // road under a key drawn from its PRNG.
-    let draws = per_row::layout_draws(stream, count, prng);
-    let own;
-    let deal: &dyn repeat::Lengths = match stream.and_then(|s| s.lengths.as_ref()) {
-        Some(dealt) => dealt,
-        None => {
-            own = repeat::deal(repeat_spec, &draws.seed, &draws.id)?;
-            &own
-        }
-    };
-    let mut modify = element_modifier(gen, repeat_spec, &draws)?;
-    if let Some((values, weights)) = listed_values(gen, env)? {
-        let flag = element_flag(gen, repeat_spec, &draws)?.zip(flag_text_out);
-        return repeat_keyed::build_layout(
-            repeat_spec,
-            deal,
-            &values,
-            &weights,
-            count,
-            stream,
-            &draws,
-            &mut modify,
-            flag,
-        );
-    }
-    // A pack whose own body keeps a share is built over the slots — but not under `distinct`,
-    // where a cell chooses its values rather than being dealt them. A cell drawn again keeps the
-    // slots its elements were dealt.
-    let again = stream.is_some_and(|s| s.held.is_some());
-    if !repeat_spec.distinct && !again && pack_needs_whole_column(gen, env) {
-        let bare = number::without_modifiers(&repeat::without(&gen.attrs));
-        let bare = Gen::new(gen.gen_type.clone(), bare);
-        // The column's own build over the slots, not a row's: the body lays its shares out over
-        // them.
-        let column = per_row::Stream::new(&draws.seed, &draws.id)
-            .dealt_whole_run(stream.is_some_and(|s| s.whole_run));
-        let flag = element_flag(gen, repeat_spec, &draws)?.zip(flag_text_out);
-        return repeat_keyed::build_body(
-            repeat_spec,
-            deal,
-            count,
-            stream,
-            |slots| column_values(&bare, slots, prng, env, Some(&column), None, None),
-            &mut modify,
-            flag,
-        );
-    }
-    repeat_keyed::build_draws(
-        repeat_spec,
-        deal,
-        count,
-        stream,
-        &draws,
-        gen,
-        env.config.regex_max_length,
-        |element, element_prng, flag| {
-            // One element of ONE row, told which row and which element stream it is, as the
-            // streaming engine's one-row build is: a pack body seeds itself from them, and a
-            // distribution reads its parameter off the row. Without them every element seeded a
-            // pack body alike — one e-mail address repeated down the column — and a parameter
-            // naming a sibling had no row to read.
-            let drawn = match element.written {
-                Some(text) => vec![text],
-                None => {
-                    let here = [element.row];
-                    let scope = SiblingScope {
-                        rows: &here,
-                        siblings,
-                    };
-                    let mut one =
-                        per_row::Stream::for_row(&draws.seed, element.stream_id, element.row);
-                    one.held = element
-                        .place
-                        .map(|place| [HeldElement::Body(place.clone())].into());
-                    let (scope, one) = (Some(&scope), Some(&one));
-                    generate_in_column(element.gen, 1, element_prng, env, None, scope, one)?
-                }
-            };
-            let attrs = &element.gen.attrs;
-            let done = finish(drawn, attrs, element_prng, Some(flag), None)?;
-            Ok(done.into_iter().next().unwrap_or_default())
-        },
-        flag_text_out,
-    )
-}
-
-/// A repeating template whose address a column completes: the lists of each address apart.
-#[allow(clippy::too_many_arguments)]
-fn repeat_by_address(
-    gen: &Gen,
-    repeat_spec: &repeat::Spec,
-    count: usize,
-    prng: &mut Sfc32,
-    env: &Env,
-    stream: Option<&per_row::Stream>,
-    flag_text_out: Option<&mut Vec<String>>,
-    siblings: &dyn Siblings,
-) -> EngineResult<Vec<String>> {
-    let row_at = |i: usize| stream.map_or(i, |s| s.row_at(i));
-    let parts =
-        dynamic_template::parts(gen, count, row_at, stream, siblings, env.packs, env.config)?;
-    let mut out = vec![String::new(); count];
-    let mut labels = vec!["false".to_string(); count];
-    for part in &parts {
-        let mut own = Vec::new();
-        let values = repeat_values(
-            &part.gen,
-            repeat_spec,
-            part.positions.len(),
-            prng,
-            env,
-            part.stream.as_ref(),
-            flag_text_out.is_some().then_some(&mut own),
-            siblings,
-        )?;
-        for (&at, value) in part.positions.iter().zip(values) {
-            out[at] = value;
-        }
-        for (&at, label) in part.positions.iter().zip(own) {
-            labels[at] = label;
-        }
-    }
-    if let Some(flags) = flag_text_out {
-        flags.extend(labels);
-    }
-    Ok(out)
-}
-
-/// A template whose address a column completes: the cells of each address apart, each part made by
-/// `build`, which is given somewhere to say what it spiked and which dates it printed.
-fn cells_by_address(
-    parts: &[dynamic_template::Part],
-    count: usize,
-    anomaly_flags: Option<&mut [bool]>,
-    instants: Option<&mut Vec<Instant>>,
-    mut build: impl FnMut(
-        &dynamic_template::Part,
-        &mut [bool],
-        Option<&mut Vec<Instant>>,
-    ) -> EngineResult<Vec<String>>,
-) -> EngineResult<Vec<String>> {
-    let mut out = vec![String::new(); count];
-    let mut spiked = vec![false; count];
-    let mut dates: Vec<Instant> = vec![None; count];
-    for part in parts {
-        let mut marks = vec![false; part.positions.len()];
-        let mut made = instants.is_some().then(Vec::new);
-        let values = build(part, &mut marks, made.as_mut())?;
-        for (k, (&at, value)) in part.positions.iter().zip(values).enumerate() {
-            out[at] = value;
-            spiked[at] = marks[k];
-            // A row whose address named a list has a text and no date.
-            dates[at] = made
-                .as_ref()
-                .and_then(|made| made.get(k).copied().flatten());
-        }
-    }
-    if let Some(flags) = anomaly_flags {
-        for (flag, spiked) in flags.iter_mut().zip(spiked) {
-            *flag = spiked;
-        }
-    }
-    if let Some(sink) = instants {
-        sink.extend(dates);
-    }
-    Ok(out)
-}
-
-/// A fixed `repeat="N"` riding `order="sequential"`: each row walks N values on from where the
-/// row before it left off.
-///
-/// Each element takes `missing=`, `anomaly=` and the formatting layer on its own and is labelled
-/// on its own, off the same `#miss`/`#anom` draws the streaming engine reads. The walk used to
-/// come back joined and untouched: every modifier was ignored here, while the streaming engine
-/// blanked or re-cased the whole cell and never spiked it.
-fn walked_repeat_values(
-    gen: &Gen,
-    spec: &repeat::Spec,
-    count: usize,
-    prng: &mut Sfc32,
-    env: &Env,
-    stream: Option<&per_row::Stream>,
-    flag_text_out: Option<&mut Vec<String>>,
-) -> EngineResult<Vec<String>> {
-    let list = if gen.gen_type == "file" {
-        file::load(&gen.attrs, env.base_dir, env.packs.data_roots())?
-    } else {
-        split_text(gen.attr_or("value", ""))
-    };
-    let cycle = gen.attr("cycle") != Some("false");
-    let n = spec.max.max(0) as usize;
-    let raws_at = |i: usize| sequential_row(&list, i, n, cycle);
-
-    // Nothing to apply: no draw is taken, so a walk without modifiers is exactly what it was.
-    let probe = per_row::Draws {
-        seed: String::new(),
-        id: String::new(),
-    };
-    let wants_flag = flag_text_out.is_some() && element_flag(gen, spec, &probe)?.is_some();
-    if !element_modifies(gen)? && !wants_flag {
-        return (0..count)
-            .map(|i| repeat::join(&raws_at(i)?, spec))
-            .collect();
-    }
-
-    let draws = per_row::layout_draws(stream, count, prng);
-    let mut modify = element_modifier(gen, spec, &draws)?;
-    let flag = element_flag(gen, spec, &draws)?.zip(flag_text_out);
-    repeat_keyed::laid_out(spec, count, stream, |i, _| raws_at(i), &mut modify, flag)
-}
-
-/// `column_values`, and the date behind each value when `instants` asks: exactly one instant per
-/// value, whichever build answered.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn column_values_into(
-    gen: &Gen,
-    count: usize,
-    prng: &mut Sfc32,
-    env: &Env,
-    stream: Option<&per_row::Stream>,
-    anomaly_flags: Option<&mut [bool]>,
-    mut instants: Option<&mut Vec<Instant>>,
-    cols: ColumnsView<'_>,
-) -> EngineResult<Vec<String>> {
-    let sink = instants.as_deref_mut();
-    let values = column_cells(gen, count, prng, env, stream, anomaly_flags, sink, cols)?;
-    if let Some(sink) = instants {
-        instants::fill(sink, count);
-    }
-    Ok(values)
-}
-
-#[allow(clippy::too_many_arguments)]
-fn column_cells(
-    gen: &Gen,
-    count: usize,
-    prng: &mut Sfc32,
-    env: &Env,
-    stream: Option<&per_row::Stream>,
-    anomaly_flags: Option<&mut [bool]>,
-    mut instants: Option<&mut Vec<Instant>>,
-    cols: ColumnsView<'_>,
-) -> EngineResult<Vec<String>> {
-    // A formula or a date offset in a branch reads the row's own columns; it has nothing to
-    // lay out and nothing of the per-row draw below to share.
-    if branch_derived::is_row_local(gen) {
-        let siblings = cols.map_or(env as &dyn Siblings, |view| view.siblings);
-        return branch_derived::values(gen, count, prng, env, stream, siblings, instants);
-    }
-    if let Some(repeat_spec) = repeat::parse(&gen.attrs)? {
-        return repeat_values(gen, &repeat_spec, count, prng, env, stream, None, env);
-    }
-    if is_dynamic_template(gen) {
-        let siblings = cols.map_or(env as &dyn Siblings, |view| view.siblings);
-        let row_at = |i: usize| match (stream, cols) {
-            (Some(s), _) => s.row_at(i),
-            (None, Some(view)) => view.row_at(i),
-            (None, None) => i,
-        };
-        let parts =
-            dynamic_template::parts(gen, count, row_at, stream, siblings, env.packs, env.config)?;
-        return cells_by_address(
-            &parts,
-            count,
-            anomaly_flags,
-            instants,
-            |part, spiked, dates| {
-                column_values_into(
-                    &part.gen,
-                    part.positions.len(),
-                    prng,
-                    env,
-                    part.stream.as_ref(),
-                    Some(spiked),
-                    dates,
-                    cols.map(|view| Neighbours {
-                        siblings: view.siblings,
-                        rows: &part.rows,
-                    }),
-                )
-            },
-        );
-    }
-    let Some(stream) = stream else {
-        let drawn = generate_into(gen, count, prng, env, instants.as_deref_mut(), None)?;
-        return finish_into(drawn, &gen.attrs, prng, anomaly_flags, instants, cols);
-    };
-
-    if let Some((values, weights)) = listed_values(gen, env)? {
-        let laid = per_row::exact_text_layout(
-            &values,
-            &weights,
-            count,
-            Some(stream),
-            prng,
-            &env.joint_decks.borrow(),
-        )?;
-        return finish_keyed(laid, gen, prng, anomaly_flags, None, Some(stream), cols);
-    }
-
-    // `sample="exact"` on a quantile read is a PLAN, like the layout above: every row
-    // takes its own point on the sorted sample, and which point follows from a scatter
-    // over the whole column. Built a row at a time it would see a count of one and hand
-    // every row the median.
-    if gen.gen_type == "file"
-        && quantile::is_quantile(&gen.attrs)
-        && quantile::is_exact_sample(&gen.attrs)
-    {
-        let values = file::load(&gen.attrs, env.base_dir, env.packs.data_roots())?;
-        let src = gen
-            .attrs
-            .get("src")
-            .map(|s| s.trimmed())
-            .unwrap_or_default();
-        let source = quantile::source(&values, src)?;
-        let decimals = quantile::decimals_for(&gen.attrs, &source);
-        let key = quantile::exact_key(&stream.seed, &stream.id);
-        let swept: Vec<String> = (0..count)
-            .map(|i| {
-                // The row's number in the column, not the absolute row: the strata are dealt to
-                // the rows this column actually has.
-                quantile::exact_at(&source, decimals, key, &stream.seed, &stream.id, i as u64)
-            })
-            .collect();
-        return finish_keyed(swept, gen, prng, anomaly_flags, None, Some(stream), cols);
-    }
-
-    // Two types the streaming engine builds INLINE: the value follows the position, and only
-    // the one draw that perturbs it is keyed by the row.
-    match gen.gen_type.as_str() {
-        "timeseries" => {
-            let built = timeseries_keyed(&gen.attrs, count, stream)?;
-            return finish_keyed(built, gen, prng, anomaly_flags, None, Some(stream), cols);
-        }
-        "pattern" => {
-            let built = pattern_keyed(&gen.attrs, count, env, stream)?;
-            return finish_keyed(built, gen, prng, anomaly_flags, None, Some(stream), cols);
-        }
-        _ => {}
-    }
-
-    // A weighted choice inside an advanced_regex — `(?%{RU:70|US:20|DE:10})` — is a quota over
-    // the column like any other share. Decided one row at a time it awards every row to the
-    // largest share: 100% RU, not 70/20/10.
-    let weighted = weighted_template_pack(gen, env)?.is_some()
-        || plain_listed_values(gen, env)?.is_some()
-        || (gen.gen_type == "advanced_regex"
-            && advanced_regex::has_weighted_choice(gen.attr_or("value", "")));
-    let whole_column = pack_needs_whole_column(gen, env);
-    if per_row::per_row_buildable(gen, count, weighted, whole_column, stream.one_row) {
-        let mut out = Vec::with_capacity(count);
-        let mut flags = anomaly_flags;
-        for i in 0..count {
-            let mut row_prng = per_row::row_generator(stream, stream.row_at(i));
-            // One row's instant lands in its own scratch: the inner call knows nothing of `i`,
-            // and a later `missing=` pass has to line up with the values it just blanked.
-            let mut scratch: Option<Vec<Instant>> = instants.as_ref().map(|_| Vec::new());
-            let here = [stream.row_at(i)];
-            let scope = SiblingScope {
-                rows: &here,
-                siblings: env,
-            };
-            let one = stream.at_row(&stream.id, here[0]);
-            let drawn = generate_in_column(
-                gen,
-                1,
-                &mut row_prng,
-                env,
-                scratch.as_mut(),
-                Some(&scope),
-                Some(&one),
-            )?;
-            let mut one = [false];
-            let done = finish_into(
-                drawn,
-                &gen.attrs,
-                &mut row_prng,
-                Some(&mut one),
-                scratch.as_mut(),
-                // One value, on ONE row of the run — so the view carries that row rather
-                // than letting position 0 read row 0 of every sibling.
-                cols.map(|view| Neighbours {
-                    siblings: view.siblings,
-                    rows: &here,
-                }),
-            )?;
-            out.push(done.into_iter().next().unwrap_or_default());
-            if let Some(store) = flags.as_deref_mut() {
-                store[i] = one[0];
-            }
-            if let (Some(sink), Some(row)) = (instants.as_deref_mut(), scratch) {
-                sink.push(instants::only(&row));
-            }
-        }
-        return Ok(out);
-    }
-
-    let here: Vec<usize> = (0..count).map(|i| stream.row_at(i)).collect();
-    let scope = SiblingScope {
-        rows: &here,
-        siblings: env,
-    };
-    // The instants go along too. A WALKED date is built here — `order="sequential"` is a
-    // whole-column plan, never a per-row draw — and with no sink this far down, a column
-    // measuring from it fell back to reading its TEXT: a walk printed as `YYYY-MM-DD` put
-    // every offset at midnight, and nothing said so.
-    let drawn = generate_in_column(
-        gen,
-        count,
-        prng,
-        env,
-        instants.as_deref_mut(),
-        Some(&scope),
-        // The row goes with the build only when the build IS one row of the run — which the
-        // count alone does not say. A pack that needs the WHOLE column, in a run of count="1",
-        // comes through here as a column-wide build that happens to hold one row; salted there,
-        // this engine answered differently from engines 2 and 3 on 73 of the 121 bundled
-        // whole-column packs. `one_row` is carried on the stream and INHERITED, because a pack
-        // body built for one row runs its own sequences through this same path, and those are
-        // still one row of the run: flattened away, every e-mail in a column got one domain.
-        Some(stream),
-    )?;
-    finish_keyed(
-        drawn,
-        gen,
-        prng,
-        anomaly_flags,
-        instants,
-        Some(stream),
-        cols,
-    )
-}
-
 /// `<gen type="number" length="2,10-12" percent="85,15">`: the length GROUP is dealt from a
 /// deck, the digits are the row's own draw.
 ///
@@ -3382,11 +2641,6 @@ fn column_cells(
 /// streaming engine reads it; the digits come from the row's seekable stream through the
 /// same one-row build the streaming engine runs on the gen pinned to that group. Without a column
 /// of its own (an inline build), the key comes from the PRNG and the digits follow it in order.
-///
-/// The digits come back bare. `anomaly=`, `missing=`, `mask=` and `case=` belong to whoever asked
-/// for the column, which applies them once over it ([`number::pin_length`] drops them from the
-/// pinned gen). Applied here as well, the streaming engines spiked and blanked twice, off two
-/// different streams: a mask printed its separator twice and `missing=` blanked half the rows.
 fn number_length_values(
     gen: &Gen,
     lengths: &[number::LengthChoice],
@@ -3394,7 +2648,7 @@ fn number_length_values(
     prng: &mut Sfc32,
     env: &Env,
     stream: Option<&per_row::Stream>,
-    scope: Option<&SiblingScope>,
+    scope: Option<Neighbours<'_>>,
 ) -> EngineResult<Vec<String>> {
     let draws = per_row::layout_draws(stream, count, prng);
     let weights = deck::percent_weights(gen.attr("percent"), lengths.len())?;
@@ -3415,10 +2669,10 @@ fn number_length_values(
     let mut out = Vec::with_capacity(count);
     for i in 0..count {
         let group = lengths[dealt.category_at(i as u64)];
-        let pinned = Gen::new(gen.gen_type.clone(), number::pin_length(&gen.attrs, group));
+        let pinned = Gen::new(gen.gen_type.clone(), number::with_length(&gen.attrs, group));
         let row = stream.map_or_else(|| scope.map_or(i, |s| s.row_at(i)), |s| s.row_at(i));
         let here = [row];
-        let one_scope = SiblingScope {
+        let one_scope = Neighbours {
             rows: &here,
             siblings,
         };
@@ -3434,7 +2688,7 @@ fn number_length_values(
             draw,
             env,
             None,
-            Some(&one_scope),
+            Some(one_scope),
             keyed.then_some(&one),
         )?;
         out.push(drawn.into_iter().next().unwrap_or_default());
@@ -3442,102 +2696,12 @@ fn number_length_values(
     Ok(out)
 }
 
-/// Whether [`element_modifier`] would change anything: an `anomaly=` or `missing=` that can
-/// fire, a `mask=`, or a `case=` that is a case transform.
-fn element_modifies(gen: &Gen) -> EngineResult<bool> {
-    Ok(
-        imperfections::parse_anomaly(&gen.attrs)?.is_some_and(|a| a.probability > 0.0)
-            || imperfections::parse_missing(&gen.attrs)?.is_some_and(|m| m.probability > 0.0)
-            || gen.attr("mask").is_some()
-            || gen.attr("case").is_some_and(transforms::is_case_transform),
-    )
-}
-
-/// `anomaly=`, `missing=` and the formatting layer for ONE element of a repeating LISTED
-/// column.
-///
-/// The two probability draws come off the row's `#anom` and `#miss` streams with a budget of
-/// the row's maximum length, so element k always gets the same uniform however long its row
-/// turned out to be.
-fn element_modifier<'a>(
-    gen: &'a Gen,
-    spec: &repeat::Spec,
-    draws: &'a per_row::Draws,
-) -> EngineResult<impl FnMut(usize, String, usize) -> String + 'a> {
-    let anomaly = imperfections::parse_anomaly(&gen.attrs)?.filter(|a| a.probability > 0.0);
-    let missing = imperfections::parse_missing(&gen.attrs)?.filter(|m| m.probability > 0.0);
-    let mask_attr = gen.attr("mask").map(str::to_string);
-    let case_name = gen.attr("case").map(str::to_string);
-
-    let budget = spec.max.max(1) as usize;
-    let mut anom_at = anomaly
-        .as_ref()
-        .map(|_| repeat_keyed::element_uniforms(draws, "#anom", budget));
-    let mut miss_at = missing
-        .as_ref()
-        .map(|_| repeat_keyed::element_uniforms(draws, "#miss", budget));
-
-    Ok(move |row: usize, value: String, k: usize| -> String {
-        let mut out = value;
-        if let (Some(a), Some(draw)) = (anomaly.as_ref(), anom_at.as_mut()) {
-            if draw(row, k) < a.probability {
-                if let Some(outlier) = imperfections::spike_of(&out, a.factor) {
-                    out = outlier;
-                }
-            }
-        }
-        if let (Some(m), Some(draw)) = (missing.as_ref(), miss_at.as_mut()) {
-            if draw(row, k) < m.probability {
-                out = m.token.clone();
-            }
-        }
-        transforms::format_cell(mask_attr.as_deref(), case_name.as_deref(), out.clone())
-            .unwrap_or(out)
-    })
-}
-
-/// The `anomaly_flag` label of ONE element of a repeating LISTED column, or `None` when the gen
-/// asks for no flag.
-///
-/// Element k is `true` when that element was really spiked — selected on `#anom` and its printed
-/// value changed ([`imperfections::spike_of`]) — and not then blanked on `#miss`: the very draws
-/// [`element_modifier`] makes, so the label and the value never disagree. The streaming engines
-/// label the same element off the same draws.
-fn element_flag<'a>(
-    gen: &Gen,
-    spec: &repeat::Spec,
-    draws: &'a per_row::Draws,
-) -> EngineResult<Option<impl FnMut(usize, &str, usize) -> bool + 'a>> {
-    let named = gen
-        .attr("anomaly_flag")
-        .is_some_and(|name| !name.trimmed().is_empty());
-    let Some(anomaly) = imperfections::parse_anomaly(&gen.attrs)?.filter(|_| named) else {
-        return Ok(None);
-    };
-    let missing = imperfections::parse_missing(&gen.attrs)?.filter(|m| m.probability > 0.0);
-    let budget = spec.max.max(1) as usize;
-    let mut anom_at = repeat_keyed::element_uniforms(draws, "#anom", budget);
-    let mut miss_at = missing
-        .as_ref()
-        .map(|_| repeat_keyed::element_uniforms(draws, "#miss", budget));
-    Ok(Some(move |row: usize, raw: &str, k: usize| -> bool {
-        let spiked = anomaly.probability > 0.0
-            && anom_at(row, k) < anomaly.probability
-            && imperfections::spike_of(raw, anomaly.factor).is_some();
-        let blanked = match (missing.as_ref(), miss_at.as_mut()) {
-            (Some(m), Some(draw)) => draw(row, k) < m.probability,
-            _ => false,
-        };
-        spiked && !blanked
-    }))
-}
-
 /// `<gen type="timeseries" noise=…>` keyed by the row.
 ///
 /// The value follows the POSITION — a series read at a point of the run — while the noise
 /// follows the ROW, on the dedicated `:ts` stream the streaming engine uses. Same two names,
 /// same two uniforms, same series.
-fn timeseries_keyed(
+pub(super) fn timeseries_keyed(
     attrs: &BTreeMap<String, String>,
     count: usize,
     stream: &per_row::Stream,
@@ -3574,7 +2738,7 @@ fn curve_span(count: usize, env: &Env, stream: Option<&per_row::Stream>) -> usiz
 ///
 /// As with timeseries: the curve is read at the POSITION, and the one draw that places the
 /// value inside its band is keyed by the ROW on the streaming engine's `:pat` stream.
-fn pattern_keyed(
+pub(super) fn pattern_keyed(
     attrs: &BTreeMap<String, String>,
     count: usize,
     env: &Env,
@@ -3599,32 +2763,6 @@ fn pattern_keyed(
         result.push(gen.value_at(stream.row_at(i) as f64 / denom, u));
     }
     Ok(result)
-}
-
-/// `finish`, with the two modifier draws taken from the column's own `#anom` and `#miss`
-/// streams, keyed by the row, whenever the column was built WHOLE (see
-/// [`per_row::keys_modifier_draws`]) — the draws the streaming engines make for the same cell.
-fn finish_keyed(
-    values: Vec<String>,
-    gen: &Gen,
-    prng: &mut Sfc32,
-    anomaly_flags: Option<&mut [bool]>,
-    instants: Option<&mut Vec<Instant>>,
-    stream: Option<&per_row::Stream>,
-    cols: ColumnsView<'_>,
-) -> EngineResult<Vec<String>> {
-    match stream.filter(|s| per_row::keys_modifier_draws(&gen.gen_type, s)) {
-        Some(s) => finish_with(
-            values,
-            &gen.attrs,
-            prng,
-            anomaly_flags,
-            instants,
-            Some(s),
-            cols,
-        ),
-        None => finish_into(values, &gen.attrs, prng, anomaly_flags, instants, cols),
-    }
 }
 
 /// The value list and the deck weights a column lays out, when its values are LISTED rather than
@@ -3703,32 +2841,15 @@ fn plain_listed_values(gen: &Gen, env: &Env) -> EngineResult<Option<Arc<Vec<Stri
     Ok(None)
 }
 
-/// One generator's values, optionally keeping the instants behind a date column.
+/// One generator's values as they are drawn, optionally keeping the instants behind a date column.
 ///
-/// `instants` is threaded rather than derived afterwards because a date's cell is
-/// a RENDERING — `02/03/2026` in an en locale, `03.02.2026` in a ru one — and
-/// reading a date back out of that is a guess. The column that produced it keeps
-/// what it generated, and an offset measures from THAT.
-/// `scope` says which absolute row each position is and where its siblings are read
-/// from, for the one generator that needs both: a distribution whose parameter is an
-/// expression. `None` means the positions ARE the rows and there is nothing to read.
-pub(super) fn generate_into(
-    gen: &Gen,
-    count: usize,
-    prng: &mut Sfc32,
-    env: &Env,
-    instants: Option<&mut Vec<Instant>>,
-    scope: Option<&SiblingScope>,
-) -> EngineResult<Vec<String>> {
-    generate_in_column(gen, count, prng, env, instants, scope, None)
-}
-
-/// The same, told which COLUMN it is building and which row it is standing on.
+/// `instants` is threaded rather than derived afterwards because a date's cell is a RENDERING —
+/// `02/03/2026` in an en locale, `03.02.2026` in a ru one — and reading a date back out of that is
+/// a guess. The column that produced it keeps what it generated, and an offset measures from THAT.
 ///
-/// Only one thing reads them: a pack generator, whose body is seeded from the
-/// column's identity so that the same pack in two columns is two draws rather
-/// than one repeated. Everything else keys off the prng it was handed, which the
-/// caller already derived from that same identity.
+/// `scope` says which absolute row each position is and where its siblings are read from: what a
+/// distribution whose parameter is an expression needs, and an http column. `None` means the
+/// positions ARE the rows and there is nothing to read.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn generate_in_column(
     gen: &Gen,
@@ -3736,7 +2857,7 @@ pub(super) fn generate_in_column(
     prng: &mut Sfc32,
     env: &Env,
     instants: Option<&mut Vec<Instant>>,
-    scope: Option<&SiblingScope>,
+    scope: Option<Neighbours<'_>>,
     // The column this build belongs to, when it has one: what a layout is keyed by, what a
     // counter or a walk numbers its rows by, and — on a one-row build — the row a pack body is
     // salted with.
@@ -3744,8 +2865,8 @@ pub(super) fn generate_in_column(
 ) -> EngineResult<Vec<String>> {
     // Attributes that change what a generator produces are refused before the
     // generator runs, so a column never silently ignores one it was given.
-    // `anomaly`, `missing`, `case` and `mask` are NOT here: those are passes over
-    // the finished column, and they run in `finish`. Neither is `repeat`, which
+    // `anomaly`, `missing`, `case` and `mask` are NOT here: those happen to a drawn
+    // value, and `column_values` sees to them. Neither is `repeat`, which
     // is handled a level up — it decides how many values a column needs before
     // the generator is asked for any.
     // `weight` and `row` belong to the file generator. On anything else they are
@@ -3856,7 +2977,9 @@ pub(super) fn generate_in_column(
                 .attr("in")
                 .map(whitespace::trim)
                 .filter(|name| !name.is_empty());
-            let rows: Vec<usize> = scope.map_or_else(|| (0..count).collect(), |s| s.rows.to_vec());
+            let rows: Vec<usize> = (0..count)
+                .map(|i| scope.map_or(i, |s| s.row_at(i)))
+                .collect();
             let input_at = |row: usize| -> String {
                 let Some(name) = in_name else {
                     return String::new();
@@ -3900,7 +3023,10 @@ fn advanced_regex_column(
     env: &Env,
     stream: Option<&per_row::Stream>,
 ) -> EngineResult<Vec<String>> {
-    if let Some([HeldElement::Pattern(walked), ..]) = stream.and_then(|s| s.held.as_deref()) {
+    let held = stream
+        .and_then(|s| s.held.as_ref())
+        .and_then(|held| held.element(0));
+    if let Some(HeldElement::Pattern(walked)) = held {
         return Ok(vec![walked.again(prng)]);
     }
     let rows: Vec<usize> = (0..count)
@@ -4144,19 +3270,15 @@ pub(super) fn case_values(
             CasePart::Gen(gen) => {
                 let mut dates = Vec::new();
                 let dated = sole && own.as_ref().is_some_and(|notes| notes.instants.is_some());
-                let values = column_values_into(
-                    gen,
-                    count,
-                    prng,
-                    env,
-                    sub.as_ref(),
-                    None,
-                    dated.then_some(&mut dates),
-                    sub.as_ref().map(|_| Neighbours {
-                        siblings: around.siblings,
-                        rows: &[],
-                    }),
-                )?;
+                let beside = Neighbours {
+                    siblings: around.siblings,
+                    rows: &[],
+                };
+                let wanted = Wanted {
+                    labels: None,
+                    instants: dated.then_some(&mut dates),
+                };
+                let values = column_values(gen, count, prng, env, sub.as_ref(), beside, wanted)?;
                 if let Some(own) = own {
                     note_dealt(own, gen, &values, sub.as_ref(), env)?;
                     if sole {
@@ -4197,7 +3319,9 @@ fn note_dealt(
         cell.push(DealtPart {
             dealt: Dealt {
                 pick: picks.at(i),
-                held: held.clone().map(|column| HeldAt::Place(column, i)),
+                held: held
+                    .clone()
+                    .map(|column| HeldAt::Place(column, i, env.was_eligible(&stream.id, i))),
             },
             text: text.clone(),
         });
@@ -4416,7 +3540,7 @@ fn distributed(
     attrs: &std::collections::BTreeMap<String, String>,
     count: usize,
     prng: &mut Sfc32,
-    scope: Option<&SiblingScope>,
+    scope: Option<Neighbours<'_>>,
 ) -> EngineResult<Vec<String>> {
     let dynamic = dist_params::expression_params(attrs);
     let fixed = if dynamic.is_empty() {
@@ -4575,16 +3699,16 @@ fn conditional(
         }
     }
 
-    let flag_of = |branch: &Branch| -> Option<String> {
-        let name = branch.gen.attr("anomaly_flag").map(whitespace::trim);
-        name.filter(|f| !f.is_empty()).map(str::to_string)
-    };
+    let mut flag_names = Vec::with_capacity(branches.len());
+    for branch in branches {
+        flag_names.push(flag_name_of(&branch.gen)?);
+    }
     // One column per DISTINCT name: branches sharing `anomaly_flag="IsOutlier"`
     // share the column, which is the point of writing it on each branch.
     let mut flag_columns: Vec<(String, Vec<Option<String>>)> = Vec::new();
-    for name in branches.iter().filter_map(flag_of) {
-        if !flag_columns.iter().any(|(n, _)| *n == name) {
-            flag_columns.push((name, vec![None; count]));
+    for name in flag_names.iter().flatten() {
+        if !flag_columns.iter().any(|(n, _)| n == name) {
+            flag_columns.push((name.clone(), vec![None; count]));
         }
     }
 
@@ -4606,10 +3730,18 @@ fn conditional(
         // Each branch draws under its OWN stream — `Name#if0`, `Name#if1` — the ids the
         // streaming engine gives them.
         let own = stream.with_subset(&format!("{}#if{k}", stream.id), rows.clone());
-        let flag_name = flag_of(branch);
         let mut made = instants.as_ref().map(|_| Vec::new());
-        let (values, labels) =
-            labelled_values(&branch.gen, rows.len(), prng, env, &own, made.as_mut())?;
+        let mut labels = Vec::new();
+        let beside = Neighbours {
+            siblings: env,
+            rows: &[],
+        };
+        let wanted = Wanted {
+            labels: Some(&mut labels),
+            instants: made.as_mut(),
+        };
+        let (gen, own) = (&branch.gen, Some(&own));
+        let values = column_values(gen, rows.len(), prng, env, own, beside, wanted)?;
         if let (Some(instants), Some(made)) = (&mut instants, made) {
             for (&row, instant) in rows.iter().zip(made) {
                 instants[row] = instant;
@@ -4619,10 +3751,10 @@ fn conditional(
             // A covered row always has an answer. `false` — not empty — when the branch that
             // produced it cannot spike at all, because "no outlier" is the truth about that row
             // and a detector scored against the column needs it stated rather than left blank.
-            let own_flag = flag_name.as_ref() == Some(name);
+            let own_flag = flag_names[k].as_ref() == Some(name);
             for (at, &row) in rows.iter().enumerate() {
                 let label = labels.get(at).filter(|_| own_flag);
-                column[row] = Some(label.map_or_else(|| "false".to_string(), Clone::clone));
+                column[row] = Some(label.map_or_else(|| label_of(false), Clone::clone));
             }
         }
         for (row, value) in rows.into_iter().zip(values) {
@@ -4635,43 +3767,6 @@ fn conditional(
         cuts: separators.map(Cuts::Rows),
         instants,
     })
-}
-
-/// A branch's values and the `anomaly_flag` label of each: `true` or `false`, or with `repeat=` a
-/// list of them parallel to the elements.
-fn labelled_values(
-    gen: &Gen,
-    count: usize,
-    prng: &mut Sfc32,
-    env: &Env,
-    stream: &per_row::Stream,
-    instants: Option<&mut Vec<Instant>>,
-) -> EngineResult<(Vec<String>, Vec<String>)> {
-    if !branch_derived::is_row_local(gen) {
-        if let Some(spec) = repeat::parse(&gen.attrs)? {
-            let mut labels = Vec::new();
-            let stream = Some(stream);
-            let values =
-                repeat_values(gen, &spec, count, prng, env, stream, Some(&mut labels), env)?;
-            return Ok((values, labels));
-        }
-    }
-    let mut spiked = vec![false; count];
-    let beside = Neighbours {
-        siblings: env,
-        rows: &[],
-    };
-    let values = column_values_into(
-        gen,
-        count,
-        prng,
-        env,
-        Some(stream),
-        Some(&mut spiked),
-        instants,
-        Some(beside),
-    )?;
-    Ok((values, spiked.iter().map(bool::to_string).collect()))
 }
 
 /// What `missing_when=` reads when it names another column, and which row of the run each
@@ -4692,7 +3787,7 @@ pub(super) struct Neighbours<'a> {
 }
 
 impl Neighbours<'_> {
-    fn row_at(&self, position: usize) -> usize {
+    pub fn row_at(&self, position: usize) -> usize {
         if self.rows.is_empty() {
             position
         } else {
@@ -4700,11 +3795,6 @@ impl Neighbours<'_> {
         }
     }
 }
-
-/// `None` on the paths with no row context of their own — an inline generator, a pack
-/// body — where `_value` still answers, so MNAR works there and a condition naming a
-/// COLUMN is simply false, exactly as `if=` is when the column it names holds nothing.
-pub(super) type ColumnsView<'a> = Option<Neighbours<'a>>;
 
 /// The scope `missing_when=` is evaluated in.
 ///
@@ -4715,23 +3805,20 @@ pub(super) type ColumnsView<'a> = Option<Neighbours<'a>>;
 /// further — a column declared LATER is not there to read, on either engine.
 struct MissingScope<'a> {
     value: &'a str,
-    view: Option<Neighbours<'a>>,
+    siblings: &'a dyn Siblings,
     row: usize,
 }
 
 impl evaluate::Scope for MissingScope<'_> {
     fn has(&self, name: &str) -> bool {
-        name == imperfections::MISSING_VALUE_NAME
-            || self.view.is_some_and(|view| view.siblings.has(name))
+        name == imperfections::MISSING_VALUE_NAME || self.siblings.has(name)
     }
 
     fn value(&self, name: &str) -> String {
         if name == imperfections::MISSING_VALUE_NAME {
             return self.value.to_string();
         }
-        self.view
-            .and_then(|view| view.siblings.at(name, self.row))
-            .unwrap_or_default()
+        self.siblings.at(name, self.row).unwrap_or_default()
     }
 
     /// `_value` is what this generator produced, one value and never a list.
@@ -4739,34 +3826,24 @@ impl evaluate::Scope for MissingScope<'_> {
         if name == imperfections::MISSING_VALUE_NAME {
             return None;
         }
-        self.view?.siblings.list(name, self.row)
+        self.siblings.list(name, self.row)
     }
 }
 
-/// Is row `position` eligible to go missing? `Ok(true)` for every row when there is no
-/// condition, so an MCAR column costs no evaluation at all.
-fn missing_eligible(
-    when: Option<&str>,
-    view: ColumnsView<'_>,
-    row_of: &dyn Fn(usize) -> usize,
-    position: usize,
-    value: &str,
-) -> EngineResult<bool> {
-    missing_row_eligible(when, view, row_of(position), value)
-}
-
-/// The same question asked about ONE absolute row, for the streaming engine — which
-/// resolves a row at a time and has no positions to map.
-pub(super) fn missing_row_eligible(
-    when: Option<&str>,
-    view: ColumnsView<'_>,
+/// May the value of `row` go missing? What the condition `when` says of it, and of the columns
+/// beside it.
+pub(super) fn missing_eligible(
+    when: &str,
+    siblings: &dyn Siblings,
     row: usize,
     value: &str,
 ) -> EngineResult<bool> {
-    let Some(source) = when else {
-        return Ok(true);
+    let scope = MissingScope {
+        value,
+        siblings,
+        row,
     };
-    evaluate::as_condition(source, &MissingScope { value, view, row })
+    evaluate::as_condition(when, &scope)
 }
 
 /// One `if=` expression, against one row.
@@ -4833,7 +3910,7 @@ fn template_values(
     stream: Option<&per_row::Stream>,
     mut instants: Option<&mut Vec<Instant>>,
 ) -> EngineResult<Vec<String>> {
-    let own = stream.and_then(|s| Some((s, s.held.as_deref()?.first()?)));
+    let own = stream.and_then(|s| Some((s, s.held.as_ref()?.element(0)?)));
     if let Some((stream, HeldElement::Body(place))) = own {
         // A cell drawn again with the shares of the pack's body in place.
         let key = format!("{}|{}", stream.seed, stream.id);

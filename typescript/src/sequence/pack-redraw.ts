@@ -10,8 +10,8 @@
  *
  * Two kinds of the body's sequences stand firm. One that decides which rows another stands on — an
  * `if=`, the subject of a `<switch>`, a `parent=` — for a row that moved to another branch would take
- * a card its deck did not give it. And one with a flag column beside it, for the flag says whether
- * THIS draw was an anomaly.
+ * a card its deck did not give it. And one whose value decides by itself whether it goes missing, for
+ * another value may be answered otherwise.
  */
 
 import { evaluateComputePredicate } from '../compute/index.js';
@@ -20,6 +20,7 @@ import { parseOffset } from '../date/calendar.js';
 import { interpolate, soleReference } from '../processor/interpolate.js';
 
 import { readBy } from './body-reads.js';
+import { readsOwnValue } from './bound-columns.js';
 import type { SequenceBuildOptions } from './build.js';
 import { fieldsOfRow } from './compute-sequence.js';
 import { uniqNeedsColumn } from './composed.js';
@@ -33,14 +34,15 @@ import {
   firmnessOfGen,
   keepingPick,
 } from './distinct-shares.js';
-import { resolveGenInstantAt, resolveGenValueAt } from './gen-resolve.js';
-import { hasFlag } from './group-members.js';
+import { resolveGenInstantAt, resolveGenListAt, resolveGenValueAt } from './gen-resolve.js';
 import { measuredFrom } from './instants.js';
-import { withGenItems } from './list-items.js';
 import { parseRepeat } from './repeat.js';
 import { buildLazyRegistry } from './stream-build.js';
 import { lazy } from './stream-lazy.js';
 import { rejectsAndApportions } from './stream-refusals.js';
+import type { Domain } from './stream-domain.js';
+import { dealOf } from './stream-listed.js';
+import type { FinishedColumn, RawColumn } from './stream-modifiers.js';
 import { type PackBody, packBodyParts, packKeepsShare, withoutMissing } from './stream-weighted.js';
 import {
   type CellInstant,
@@ -111,6 +113,8 @@ export function loosestInBody(
   for (const spec of body.sequences) {
     if (firm.has(spec)) continue;
     for (const one of gensOf(spec)) {
+      // A value that decides by itself whether it goes missing stands as it was drawn.
+      if (readsOwnValue(one.attrs['missing_when'])) continue;
       // A pack in the body that keeps a share of its own is as loose as what is loose in it.
       const own = laysOutBody(one, build.packs, locale) ? loosestInBody : loosenessOf;
       const looseness = own(one, build, locale);
@@ -126,7 +130,7 @@ export function loosenessOf(
   build: Pick<Run, 'packs' | 'dataSources'>,
   locale: string,
 ): Firmness {
-  if (hasFlag(gen) || laysOutBody(gen, build.packs, locale)) return FIXED;
+  if (laysOutBody(gen, build.packs, locale)) return FIXED;
   if (measuredFrom(gen) !== '') {
     const parsed = parseOffset(gen.attrs['plus']);
     return parsed.ok && parsed.offset.lo !== parsed.offset.hi ? DRAWN : FIXED;
@@ -242,44 +246,98 @@ export interface ColumnRun {
 }
 
 /**
- * A column of a body with its cells drawn again; `was` is the column as it was drawn first. No cell
- * becomes blank, and one that is stays so while the cell of the pack has anything else to draw.
+ * A column of a body with its values drawn again; `was` is the column as it was drawn first, and
+ * neither has been spiked, blanked or spelled yet.
  */
 export function drawnAgain(
   gen: GenSpec,
-  was: Sequence,
+  was: RawColumn,
+  domain: Domain,
   looseness: Firmness,
   again: DrawnAgain,
-  { streamId, seed, locale, now, options }: ColumnRun,
-): Sequence {
-  const missed = missingTextOf([gen]);
-  // The blanks of a list belong to its elements, and those are drawn again with it.
-  const filled = parseRepeat(gen.attrs) ? gen : withoutMissing(gen);
+  run: ColumnRun,
+): RawColumn {
+  const { streamId, seed, locale, now, options } = run;
   const key = `${streamId}#${again.stream}`;
+  const { heldAt, pickAt } = dealOf(gen, domain, run);
   const drawnAt = (i: number): GenSpec | undefined => {
-    const text = sequenceValueAt(was, i);
-    if (text === undefined) return undefined;
-    const blank = missed(text);
-    // Left blank by a condition, it is blank whatever is drawn.
-    if (blank && gen.attrs['missing_when'] !== undefined) return undefined;
-    const own = blank ? DEALT : looseness;
-    again.met(own);
-    if (own < again.from) return undefined;
-    return keepingPick(filled, was.pickAt?.(i), was.heldAt?.(i));
+    again.met(looseness);
+    if (looseness < again.from) return undefined;
+    return keepingPick(gen, pickAt?.(i) ?? was.sequence?.pickAt?.(i), heldAt?.(i));
   };
-  const sequence = lazy(streamId, (i) => {
+  const { listAt, sequence } = was;
+  if (parseRepeat(gen.attrs)) {
+    return {
+      listAt: (i) => {
+        if (!domain.has(i)) return undefined;
+        const drawn = drawnAt(i);
+        if (!drawn) return listAt?.(i);
+        return resolveGenListAt(drawn, i, seed, key, locale, now, options);
+      },
+    };
+  }
+  const values = lazy(streamId, (i) => {
+    if (!domain.has(i)) return undefined;
     const drawn = drawnAt(i);
-    return drawn
-      ? resolveGenValueAt(drawn, i, seed, key, locale, now, options)
-      : sequenceValueAt(was, i);
+    if (drawn) return resolveGenValueAt(drawn, i, seed, key, locale, now, options);
+    return sequence && sequenceValueAt(sequence, i);
   });
-  const { instantAt: dateOf } = was;
-  if (!dateOf) return withGenItems(gen, sequence);
+  const dateOf = sequence?.instantAt;
+  if (!dateOf) return { sequence: values };
   const instantAt = (i: number): CellInstant => {
-    const drawn = drawnAt(i);
+    const drawn = domain.has(i) ? drawnAt(i) : undefined;
     return drawn ? resolveGenInstantAt(drawn, i, seed, key, locale, now, options) : dateOf(i);
   };
-  return withGenItems(gen, { ...sequence, instantAt });
+  return { sequence: { ...values, instantAt } };
+}
+
+/**
+ * The same for a column with `missing=`. No cell becomes blank, and one that is stays so while the
+ * cell of the pack has anything else to draw. `was` is the column as it was drawn first, and
+ * `redrawn` finishes the values drawn again with the modifiers of the generator it is given.
+ */
+export function blanksLast(
+  gen: GenSpec,
+  was: FinishedColumn,
+  again: DrawnAgain,
+  redrawn: (gen: GenSpec) => FinishedColumn,
+): FinishedColumn {
+  const drawn = redrawn(gen);
+  // The blanks of a list belong to its elements, and stay where they were dealt.
+  if (parseRepeat(gen.attrs)) return drawn;
+  const missed = missingTextOf([gen]);
+  const filled = redrawn(withoutMissing(gen));
+  const columnAt = (i: number): FinishedColumn => {
+    const text = sequenceValueAt(was.sequence, i);
+    if (text === undefined || !missed(text)) return drawn;
+    // Left blank by a condition, it is blank whatever is drawn.
+    if (gen.attrs['missing_when'] !== undefined) return was;
+    again.met(DEALT);
+    return again.from > DEALT ? was : filled;
+  };
+  const { name } = was.sequence;
+  const valueAt = (of: (column: FinishedColumn) => Sequence | undefined) => (i: number) => {
+    const column = of(columnAt(i));
+    return column && sequenceValueAt(column, i);
+  };
+  const { flag } = drawn;
+  return {
+    sequence: {
+      ...drawn.sequence,
+      ...lazy(
+        name,
+        valueAt((column) => column.sequence),
+      ),
+      instantAt: (i) => columnAt(i).sequence.instantAt?.(i),
+    },
+    flag: flag && {
+      name: flag.name,
+      sequence: lazy(
+        flag.name,
+        valueAt((column) => column.flag?.sequence),
+      ),
+    },
+  };
 }
 
 /** A date measured from another by a range, which draws its distance again; any other is as it was. */

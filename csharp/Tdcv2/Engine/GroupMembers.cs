@@ -21,14 +21,14 @@ internal static class GroupMembers
     /// <summary>What draws a cell again, on one row and off the stream of a name.</summary>
     /// <param name="Cell">One fresh value for a sequence of any shape: spec, stream, row, what stays.</param>
     /// <param name="Parts">
-    /// A cell with the generators the second argument names as they were, and the others anew.
+    /// A cell with the parts the second argument names as they were, and the others anew.
     /// </param>
     /// <param name="DealtOf">
     /// What the parts of a column's cells were dealt; null for a column that does not say.
     /// </param>
     internal sealed record Drawing(
         Func<SequenceSpec, string, int, Stays, DrawnCell> Cell,
-        Func<CellParts, Func<Gen, bool>, string, int, DrawnCell> Parts,
+        Func<CellParts, Func<CellPart, bool>, string, int, DrawnCell> Parts,
         Func<string, Func<int, IReadOnlyList<DealtPart>?>?> DealtOf);
 
     /// <summary>One member of a group: its column, and how a cell of it is drawn again.</summary>
@@ -169,7 +169,8 @@ internal static class GroupMembers
             if (keep == Keep.Dealt && CellAt(row) is { } cell)
             {
                 Firmness loose = cell.Loosest(_firmnessOf);
-                return _drawing.Parts(cell, gen => _firmnessOf(gen) < loose, stream, row);
+                return _drawing.Parts(
+                    cell, part => part.FirmnessBy(_firmnessOf) < loose, stream, row);
             }
 
             return _drawing.Cell(

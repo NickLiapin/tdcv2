@@ -105,9 +105,9 @@ final class PackGenerator {
       }
       // Any other is built with no stream at all, so what it lays out is dealt under a key drawn
       // from the generator.
-      return MemoryEngine.generate(
+      return MemoryEngine.columnValues(
           body.single(), count, prng, run.packs(), run.config(), run.nowMillis(), run.baseDir(),
-          new LinkedHashMap<>(), instants);
+          new LinkedHashMap<>(), null, null, instants, null);
     }
 
     Pinned pinned = pin(body.sequences(), caller.attrs());

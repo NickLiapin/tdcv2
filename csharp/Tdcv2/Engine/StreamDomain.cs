@@ -240,6 +240,9 @@ internal sealed class ParentCapable
     /// </summary>
     internal bool Plain { get; }
 
+    /// <summary>The same column, when what it prints is not always what it was dealt.</summary>
+    internal ParentCapable Reworded() => new(_deckAt, _over, Values, false);
+
     /// <summary>
     /// The column's rows by the value dealt: <paramref name="partOf"/> puts a value into a part, −1
     /// for none.

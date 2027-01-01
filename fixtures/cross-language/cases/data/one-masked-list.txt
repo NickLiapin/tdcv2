@@ -1,0 +1,5 @@
+---
+address: common.demo.one_masked_list
+generator: tdc
+---
+<gen type="number" value="1..9" repeat="2..3" separator="-" mask="#x"/>

@@ -1,6 +1,7 @@
 package io.github.nickliapin.tdc.engine;
 
 import io.github.nickliapin.tdc.model.Config;
+import io.github.nickliapin.tdc.sequence.DistinctRepair;
 import io.github.nickliapin.tdc.sequence.DistinctRepair.Firmness;
 import io.github.nickliapin.tdc.sequence.ListItems;
 import java.util.ArrayList;
@@ -57,7 +58,23 @@ final class DealtParts {
    * @param text the text as it is written, or what the generator printed
    * @param sole is the generator the whole of the value?
    */
-  record Part(Config.Gen gen, Dealt dealt, String text, boolean sole) {}
+  record Part(Config.Gen gen, Dealt dealt, String text, boolean sole) {
+
+    /**
+     * How loose the part is. Beside other parts, one that {@code missing=} left blank stays blank,
+     * and one that decides by its own value whether it goes missing stays as it was: no text of the
+     * whole cell would say that the share has moved.
+     */
+    Firmness firmness(Function<Config.Gen, Firmness> firmnessOf) {
+      if (gen == null
+          || (!sole
+              && (DistinctRepair.missingTextOf(List.of(gen)).test(text)
+                  || BoundColumns.readsOwnValue(gen.attrs().get("missing_when"))))) {
+        return Firmness.FIXED;
+      }
+      return firmnessOf.apply(gen);
+    }
+  }
 
   /**
    * What a cell keeps when its loosest parts are drawn again: cells alike in it may print alike.
@@ -77,9 +94,7 @@ final class DealtParts {
     Firmness loosest(Function<Config.Gen, Firmness> firmnessOf) {
       Firmness most = Firmness.FIXED;
       for (Part part : parts) {
-        if (part.gen() != null) {
-          most = most.or(firmnessOf.apply(part.gen()));
-        }
+        most = most.or(part.firmness(firmnessOf));
       }
       return most;
     }
@@ -88,7 +103,7 @@ final class DealtParts {
       Firmness loose = loosest(firmnessOf);
       List<Object> stays = new ArrayList<>();
       for (Part part : parts) {
-        boolean again = part.gen() != null && firmnessOf.apply(part.gen()) == loose;
+        boolean again = part.gen() != null && part.firmness(firmnessOf) == loose;
         stays.add(again ? part.dealt().stays().key() : part.text());
       }
       return new Kept(cases, stays);

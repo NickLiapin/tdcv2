@@ -23,14 +23,12 @@ from ..date.kept import keep_date, parts_of
 from ..distribution import deck
 from ..expr import as_condition
 from ..format import interpolate
-from ..format.transforms import gen_formatter
 from ..generators import accumulate as accumulate_gen
 from ..generators import date_offset as date_offset_gen
 from ..generators import file as file_gen
 from ..generators import formula as formula_gen
 from ..generators import (
     http_column,
-    imperfections,
     number,
     quantile,
     regex,
@@ -38,7 +36,7 @@ from ..generators import (
 )
 from ..generators import repeat as repeat_gen
 from ..generators import stat as stat_gen
-from ..generators.date_offset import NO_DATE, Instant
+from ..generators.date_offset import Instant
 from ..lib.text import split_list, trim
 from ..model.config import Config, Gen, Group, HeldElement, Line, SequenceSpec
 from ..packs import DataPacks
@@ -82,6 +80,7 @@ from . import (
     each,
     group_members,
     http_uniq,
+    modifiers,
     no_rows,
     pack_generator,
     per_row,
@@ -211,13 +210,16 @@ class _Run:
     lists: dict[str, Callable[[int], list[str]]] | None = None
     #: The lengths of a ``repeat=`` column, by position, when something wider than this build dealt
     #: them: the rows of one address of a ``${{…}}`` template share the lengths of the whole
-    #: column. ``_repeat_values`` takes them and hands nothing on.
+    #: column. ``repeat_keyed.drawn_lists`` takes them and hands nothing on.
     lengths: repeat_gen.Lengths | None = None
     #: The decks a ``<distinct>`` deals together, by stream (``distinct_shares.py``).
     joint_decks: Mapping[str, deck.Deck] = field(default_factory=dict)
     #: What the parts of a cell were dealt, by column and row, for the columns that must keep it
     #: (``dealt_parts.py``): each has its place here before it is built.
     dealt_parts: dict[str, dict[int, list[DealtPart]]] = field(default_factory=dict)
+    #: Which values of a column ``missing_when="_value > 5"`` picked, by stream and place in the
+    #: column: noted by the build, read when a cell is drawn again.
+    eligible: dict[str, list[bool]] | None = None
 
 
 def render(config: Config, packs: DataPacks, now_millis: int, base_dir: Path | None = None) -> str:
@@ -850,6 +852,7 @@ def _build_columns(
         value_at=_column_value_at,
         has_column=lambda name: name in columns,
         instants_of=instants.get,
+        eligible={},
         http=http_column.HttpSession(config.seed, str(base_dir) if base_dir else "."),
         lists=lists,
     )
@@ -1244,177 +1247,6 @@ def _mix_column(
         columns[flag_name] = _spread(rows, [str(on).lower() for on in flags], count)
 
 
-def _repeat_values(
-    gen: Gen,
-    repeat: repeat_gen.Spec,
-    count: int,
-    run: _Run,
-    repeat_flags: list[str] | None = None,
-) -> list[str]:
-    """A repeating generator's cells — a LIST per row — wherever the generator is written.
-
-    A ``<gen>`` inside a ``<switch>`` or ``<mix>`` branch repeats exactly as one at the top of a
-    sequence. Only the sequence level used to reach this, so a branch's ``repeat="1..3"`` came
-    out as one value a row on this engine — and on this engine alone, since the streaming ones
-    and the reference build the branch with the same code as any other column.
-    """
-    # order="sequential" with a fixed repeat: the row's values are decided by its position, so
-    # none of the deal below applies — there is nothing to deal.
-    walked = _walked_repeat_values(gen, repeat, count, run, repeat_flags)
-    if walked is not None:
-        return walked
-    if is_dynamic_template(gen):
-        return _repeat_by_address(gen, repeat, count, run, repeat_flags)
-    # A listed column deals every element of every row from one deck and reads the slots the
-    # length deck gave the row; anything drawn takes one sub-stream per element. Which of the two
-    # is the streaming engine's own split. A build with no column of its own is keyed by a draw.
-    seed, stream_id = per_row.layout_draws(run, count, run.prng)
-    deal = run.lengths or repeat_gen.RepeatDeal(repeat, seed, stream_id)
-    run = replace(run, lengths=None)
-    modify = _element_modifier(gen, repeat, seed, stream_id)
-    flag = (
-        repeat_keyed.element_flag(gen, repeat, seed, stream_id)
-        if repeat_flags is not None
-        else None
-    )
-    listed = per_row.listed_values(gen, run)
-    if listed is not None:
-        values, weights = listed
-        return repeat_keyed.build_layout(
-            repeat, deal, values, weights, count, run, seed, stream_id, modify, flag, repeat_flags
-        )
-    # A pack whose own body keeps a share is built over the slots — but not under `distinct`,
-    # where a cell chooses its values rather than being dealt them.
-    if (
-        not repeat.distinct
-        # A cell drawn again keeps the slots its elements were dealt (`held_elements.py`).
-        and gen.held is None
-        and gen.type == "template"
-        and per_row._pack_needs_whole_column(gen, run)
-    ):
-        bare = Gen(gen.type, number.without_modifiers(repeat_gen.without(gen.attrs)))
-        # The column's own build over the slots, not a row's: the body lays its shares out over
-        # them.
-        over_slots = replace(
-            run,
-            stream_id=stream_id,
-            config=replace(run.config, seed=seed),
-            column_seed=None,
-            column_stream_id=None,
-            per_row=False,
-            rows=None,
-        )
-        return repeat_keyed.build_body(
-            repeat,
-            deal,
-            count,
-            run,
-            lambda slots: _column_values(bare, slots, over_slots),
-            modify,
-            flag,
-            repeat_flags,
-        )
-    return repeat_keyed.build_draws(
-        repeat,
-        deal,
-        count,
-        run,
-        seed,
-        stream_id,
-        _one_value,
-        repeat_flags,
-        gen=gen,
-    )
-
-
-def _repeat_by_address(
-    gen: Gen, repeat: repeat_gen.Spec, count: int, run: _Run, repeat_flags: list[str] | None
-) -> list[str]:
-    """A repeating template whose address a column completes: the lists of each address apart."""
-    out = [""] * count
-    labels = ["false"] * count
-    for part in dynamic_template.parts(gen, count, run):
-        own: list[str] | None = None if repeat_flags is None else []
-        values = _repeat_values(part.gen, repeat, len(part.positions), part.run, own)
-        for k, i in enumerate(part.positions):
-            out[i] = values[k]
-            if own:
-                labels[i] = own[k]
-    if repeat_flags is not None:
-        repeat_flags += labels
-    return out
-
-
-def _cells_by_address(
-    gen: Gen, count: int, run: _Run, flags: list[bool], instants_out: list[Instant] | None
-) -> list[str]:
-    """A template whose address a column completes: the cells of each address apart."""
-    out = [""] * count
-    dates: list[Instant] = [None] * count
-    for part in dynamic_template.parts(gen, count, run):
-        size = len(part.positions)
-        spiked = [False] * size
-        made: list[Instant] | None = None if instants_out is None else []
-        values = _column_values(part.gen, size, part.run, spiked, made)
-        for k, i in enumerate(part.positions):
-            out[i] = values[k]
-            flags[i] = spiked[k]
-            if made is not None:
-                dates[i] = made[k]
-    if instants_out is not None:
-        instants_out += dates
-    return out
-
-
-def _walked_repeat_values(
-    gen: Gen,
-    repeat: repeat_gen.Spec,
-    count: int,
-    run: _Run,
-    repeat_flags: list[str] | None,
-) -> list[str] | None:
-    """A fixed ``repeat="N"`` riding ``order="sequential"``, or ``None`` when this is not that
-    column.
-
-    Each element takes ``missing=``, ``anomaly=`` and the formatting layer on its own and is
-    labelled on its own, off the same ``#miss``/``#anom`` draws the streaming engines read. The
-    walk used to be returned joined and untouched: every modifier was ignored here, while the
-    streaming engines blanked or re-cased the whole cell and never spiked it.
-    """
-    elements_at = walked_elements(gen, repeat, run.base_dir, run.packs.data_roots)
-    if elements_at is None:
-        return None
-    probe = _element_modifier(gen, repeat, "", "")
-    wants_flag = (
-        repeat_flags is not None and repeat_keyed.element_flag(gen, repeat, "", "") is not None
-    )
-    # Nothing to apply: no draw is taken, so a walk without modifiers is exactly what it was.
-    if probe is None and not wants_flag:
-        return [repeat_gen.join(elements_at(i), repeat) for i in range(count)]
-    seed, stream_id = per_row.layout_draws(run, count, run.prng)
-    modify = _element_modifier(gen, repeat, seed, stream_id)
-    flag = (
-        repeat_keyed.element_flag(gen, repeat, seed, stream_id)
-        if repeat_flags is not None
-        else None
-    )
-    out: list[str] = []
-    for i in range(count):
-        row = per_row.absolute_row(run, i)
-        raws = elements_at(i)
-        out.append(repeat_gen.join(repeat_keyed.modified(raws, row, modify), repeat))
-        if repeat_flags is not None and flag is not None:
-            repeat_flags.append(repeat_keyed.marks(raws, row, flag, repeat))
-    return out
-
-
-def _one_value(gen: Gen, run: _Run, flags: list[bool]) -> str:
-    """One finished value of ``gen`` for the one-row build ``run`` — what the reference's
-    ``buildGenValues(gen, 1, …)`` answers, its modifiers applied with the row's own stream."""
-    built = _column_values(gen, 1, run, flags)
-    return built[0] if built else ""
-
-
 def _plain_column(
     spec: SequenceSpec,
     columns,
@@ -1425,66 +1257,24 @@ def _plain_column(
     dates: DateKeeper,
 ) -> None:
     assert spec.gen is not None
-    anomaly_flags = [False] * applicable
-    repeat = repeat_gen.parse(spec.gen.attrs)
     run = per_row.with_rows(run, spec.name or "", rows)
-
     flag_name = trim(spec.gen.attrs.get("anomaly_flag") or "")
-    repeat_flags: list[str] | None = [] if repeat is not None and flag_name else None
-
-    if applicable == 0:
-        produced: list[str] = []
-    elif repeat is not None:
-        produced = _repeat_values(spec.gen, repeat, applicable, run, repeat_flags)
-    else:
-        produced = _column_values(spec.gen, applicable, run, anomaly_flags, dates.of_value())
+    labels = ["false"] * applicable if flag_name else None
+    produced = (
+        []
+        if applicable == 0
+        else _column_values(spec.gen, applicable, run, labels, dates.of_value())
+    )
 
     columns[spec.name or ""] = _spread(rows, produced, count)
     dates.publish(rows, count)
 
-    if flag_name:
+    if labels is not None:
         # Which rows the run chose to spike. It shares the parent mask, so the label is absent on
         # exactly the rows the value is absent from — a detector trained on this cannot learn
         # from a label the data never had. With `repeat` the label is a LIST parallel to the
         # values, saying which element spiked rather than merely that one did.
-        labels = (
-            repeat_flags if repeat_flags is not None else [str(on).lower() for on in anomaly_flags]
-        )
         columns[flag_name] = _spread(rows, labels, count)
-
-
-def _element_modifier(gen: Gen, spec, seed: str, stream_id: str):
-    """``anomaly=``, ``missing=`` and the formatting layer for ONE element of a repeating
-    listed column.
-
-    The two probability draws come off the row's ``#anom`` and ``#miss`` streams with a budget
-    of the row's maximum length, so element k always gets the same uniform however long its
-    row turned out to be.
-    """
-    anomaly = imperfections.parse_anomaly(gen.attrs)
-    missing = imperfections.parse_missing(gen.attrs)
-    formatted = gen_formatter(gen.attrs.get("mask"), gen.attrs.get("case"))
-    has_anomaly = anomaly is not None and anomaly.probability > 0
-    has_missing = missing is not None and missing.probability > 0
-    if not has_anomaly and not has_missing and formatted is None:
-        return None
-
-    anom_at = (
-        repeat_keyed.element_uniforms(seed, stream_id, "#anom", spec.max) if has_anomaly else None
-    )
-    miss_at = (
-        repeat_keyed.element_uniforms(seed, stream_id, "#miss", spec.max) if has_missing else None
-    )
-
-    def modify(row: int, value: str, k: int) -> str:
-        out = value
-        if anomaly is not None and anom_at is not None and anom_at(row, k) < anomaly.probability:
-            out = imperfections.spike(out, anomaly.factor)
-        if missing is not None and miss_at is not None and miss_at(row, k) < missing.probability:
-            out = missing.token
-        return out if formatted is None else formatted(out)
-
-    return modify
 
 
 def _parent_mask(spec: SequenceSpec, columns, count: int) -> list[bool]:
@@ -1526,43 +1316,6 @@ def _spread(rows: list[int], produced: list[str], count: int) -> list[str | None
 # ── the passes that run over a finished column ──────────────────────────────────────────────
 
 
-def missing_row_eligible(
-    when: str | None,
-    has: Callable[[str], bool] | None,
-    value_at: Callable[[str, int], str | None] | None,
-    row: int,
-    value: str,
-    lists: dict[str, Callable[[int], list[str]]] | None,
-) -> bool:
-    """Is this row eligible to go missing? ``True`` for every row when there is no condition.
-
-    The scope is deliberately the one ``if=`` gets, plus a single reserved name: ``_value`` is
-    what this generator produced for the row, which is what MNAR means. Everything else
-    resolves through the caller's column reader — the in-memory engine's finished columns, the
-    streaming engine's lazy registry — so a condition reaches another column exactly as far as
-    the rest of the language does, and no further.
-
-    Shared with the streaming engine rather than written twice: a condition answered one way in
-    one engine and another way in the next is the silent wrong file this project exists to
-    prevent.
-    """
-    if when is None:
-        return True
-    items = per_row.lists_at(lists, row)
-    return as_condition(
-        when,
-        lambda name: name == imperfections.MISSING_VALUE_NAME or (has is not None and has(name)),
-        lambda name: (
-            value
-            if name == imperfections.MISSING_VALUE_NAME
-            else ((value_at(name, row) if value_at is not None else None) or "")
-        ),
-        None
-        if items is None
-        else lambda name: None if name == imperfections.MISSING_VALUE_NAME else items(name),
-    )
-
-
 def _row_reader(columns, lists: dict[str, Callable[[int], list[str]]] | None) -> RowReader:
     """The finished columns of this engine, as ``uniq`` asks about them."""
 
@@ -1572,103 +1325,10 @@ def _row_reader(columns, lists: dict[str, Callable[[int], list[str]]] | None) ->
     return RowReader(
         columns.__contains__,
         value_at,
-        lambda when, row: missing_row_eligible(
+        lambda when, row: modifiers.missing_row_eligible(
             when, columns.__contains__, value_at, row, "", lists
         ),
     )
-
-
-def _finish(
-    values: list[str],
-    attrs: dict[str, str],
-    prng: Sfc32,
-    anomaly_flags: list[bool],
-    run: _Run | None = None,
-    gen_type: str | None = None,
-    instants_out: list[Instant] | None = None,
-    reader: _Run | None = None,
-) -> list[str]:
-    """Outliers, then blanks, then formatting — and the order is the contract.
-
-    Spiking after blanking would multiply an empty string, and formatting before either would
-    format a value that is about to be replaced.
-
-    A column built whole — an inline type, a pack, a file, a body's share, a number's length
-    groups — keys its two modifier draws here, on the same `#anom` and `#miss` streams the
-    streaming engines use (see `per_row.keys_modifier_draws`). A one-row build got its PRNG from
-    a seekable generator already and keeps drawing off it in order.
-    """
-    out = list(values)
-
-    keyed_whole = run is not None and per_row.keys_modifier_draws(gen_type, run)
-    key_pair = per_row.keyed(run) if keyed_whole else None
-
-    def draw_on(purpose: str):
-        if key_pair is None:
-            return lambda _i: prng.next()
-        seed, stream_id = key_pair
-        return lambda i: seekable.uniforms(
-            seed, f"{stream_id}{purpose}", per_row.absolute_row(run, i), 1
-        )[0]
-
-    anomaly = imperfections.parse_anomaly(attrs)
-    if anomaly is not None:
-        imperfections.apply_anomaly(out, anomaly, draw_on("#anom"), anomaly_flags)
-    missing = imperfections.parse_missing(attrs)
-    if missing is not None:
-        before = list(out)
-        # `missing_when` decides which rows are eligible — the one attribute separating MCAR
-        # from MAR and MNAR. The scope is deliberately the one `if=` gets, plus a single
-        # reserved name: `_value` is what this generator produced for the row, which is what
-        # MNAR means. Everything else resolves through `run.value_at`, the reader a `<switch>`
-        # inside a `<case>` already uses and the streaming engine supplies over its own lazy
-        # columns — so this reaches another column exactly as far as the rest of the language
-        # does, and no further.
-        # `run` is absent on the paths that finish a value with no row context of their own —
-        # a repeat element, a pack body. `_value` still answers there, so MNAR works;
-        # a condition naming another COLUMN has nothing to read and is false, which is the same
-        # answer `if=` gives when the column it names holds nothing on this row.
-        eligible = None
-        if missing.when is not None:
-            when = missing.when
-
-            def eligible(i: int, value: str, _when: str = when) -> bool:
-                # `reader` and `run` are two different questions. Passing `run` on the per-row
-                # path would switch on the keyed-inline anomaly draw, which the outer loop has
-                # already keyed — so that argument stays None there on purpose. The column
-                # reader has nothing to do with keying, and a MAR condition needs it on both
-                # paths, so it travels separately.
-                ctx = reader if reader is not None else run
-                # Whether a name is a column is asked of the name, not of the cell: a column that
-                # is empty on this row is still a column, and `A.x` read as a word is true.
-                return missing_row_eligible(
-                    _when,
-                    ctx.has_column if ctx is not None else None,
-                    ctx.value_at if ctx is not None else None,
-                    per_row.absolute_row(ctx, i) if ctx is not None else i,
-                    value,
-                    ctx.lists if ctx is not None else None,
-                )
-
-        imperfections.apply_missing(out, missing, draw_on("#miss"), eligible)
-        # A cell `missing=` blanked no longer shows the date it was built from, so the instant
-        # behind it goes too — otherwise a column measuring from this one would produce a date on
-        # a row whose source says nothing. `mask=`/`case=` below change only the SPELLING, which
-        # is exactly what the instant outlives.
-        if instants_out is not None:
-            for i in range(min(len(out), len(instants_out))):
-                if out[i] != before[i] and instants_out[i] is not None:
-                    instants_out[i] = NO_DATE
-        # And the ground-truth flag goes with it, for the same reason. `anomaly_flag` is sold as
-        # the label an outlier detector is scored against, and the anomalies page promises the flag
-        # and the spike "can never disagree" — but a blanked cell HAS no spike to agree with.
-        if anomaly_flags is not None:
-            for i in range(min(len(out), len(anomaly_flags))):
-                if out[i] != before[i]:
-                    anomaly_flags[i] = False
-
-    formatted = gen_formatter(attrs.get("mask"), attrs.get("case"))
-    return out if formatted is None else [formatted(v) for v in out]
 
 
 # ── mix, switch, conditional ────────────────────────────────────────────────────────────────
@@ -1936,14 +1596,9 @@ def _labelled_values(
     Beside ``repeat=`` the label is a list parallel to the values, one answer per element, as it
     is for a repeating column outside a branch.
     """
-    repeat = repeat_gen.parse(gen.attrs)
-    if repeat is not None:
-        labels: list[str] = []
-        values = _repeat_values(gen, repeat, count, run, labels if wanted else None)
-        return values, labels or ["false"] * count
-    spiked = [False] * count
-    values = _column_values(gen, count, run, spiked, instants_out)
-    return values, [str(on).lower() for on in spiked]
+    labels = ["false"] * count
+    values = _column_values(gen, count, run, labels if wanted else None, instants_out)
+    return values, labels
 
 
 def _conditional(
@@ -2503,35 +2158,12 @@ def _uniq_group_message(label: str, need: int, available: int) -> str:
 def one_value(
     gen: Gen,
     run: _Run,
-    flags: list[bool] | None = None,
+    flags: list[str] | None = None,
     instants_out: list[Instant] | None = None,
 ) -> str:
-    """One row's finished cell of ``gen``, drawn off ``run.prng``: the value and its modifiers.
-
-    The values and the modifiers come off the SAME generator, in that order, on every engine.
-    ``instants_out`` receives the date the cell was printed from, if it is one.
-    """
-    if branch_derived.is_row_local_derived(gen):
-        return branch_derived.values(gen, 1, run, instants_out)[0]
-    if is_dynamic_template(gen):
-        gen = dynamic_template.written_out(gen, run)
-    repeat = repeat_gen.parse(gen.attrs)
-    if repeat is not None:
-        # A repeating cell built for one row deals its lengths and values from decks keyed by a
-        # draw off this row's stream.
-        built = _repeat_values(gen, repeat, 1, run)
-    else:
-        # `reader`, not `run`: the last argument hands `missing_when` the column reader, without
-        # switching on the keyed-inline anomaly draw that passing this as `run` would.
-        built = _finish(
-            _generate(gen, 1, run, instants_out),
-            gen.attrs,
-            run.prng,
-            [False] if flags is None else flags,
-            instants_out=instants_out,
-            reader=run,
-        )
-    return built[0] if built else ""
+    """One row's cell of ``gen``, drawn off ``run.prng``; ``instants_out`` receives the date it was
+    printed from, if it is one."""
+    return _column_values(gen, 1, run, flags, instants_out)[0]
 
 
 def one_scalar(
@@ -2613,53 +2245,110 @@ def _column_values(
     gen: Gen,
     count: int,
     run: _Run,
-    anomaly_flags: list[bool] | None = None,
+    flags: list[str] | None = None,
     instants_out: list[Instant] | None = None,
 ) -> list[str]:
-    """One generator's finished values for a whole column, and the date behind each of them when
-    ``instants_out`` asks: exactly one instant per value, whichever build answered."""
-    values = _column_cells(gen, count, run, anomaly_flags, instants_out)
+    """``count`` values of a generator: drawn, then spiked, blanked and spelled by the attributes
+    that say so (``modifiers.py``).
+
+    This is the in-memory engine's road; the streaming ones reach it a row at a time through
+    :func:`one_value`, with a generator that carries no such attribute.
+
+    ``flags`` holds a label for every value and takes what ``anomaly_flag=`` says of it — for a
+    list, one label per element. ``instants_out`` takes the date behind each: exactly one instant
+    per value, whichever build answered.
+    """
+    values = _finished_values(gen, count, run, flags, instants_out)
     instants_mod.fill(instants_out, count)
     return values
 
 
-def _column_cells(
+def _finished_values(
     gen: Gen,
     count: int,
     run: _Run,
-    anomaly_flags: list[bool] | None,
+    flags: list[str] | None,
     instants_out: list[Instant] | None,
 ) -> list[str]:
-    """One generator's finished values for a whole column.
-
-    Row by row when the generator allows it, off the very stream the streaming engine uses, so
-    the two produce the same bytes from one seed. The modifiers are applied INSIDE that loop,
-    with the row's own generator — `anomaly=` on a per-row type spends a draw from the row's
-    stream, not from a column-wide one, and applying them afterwards would spend the wrong
-    draws in the wrong order.
-
-    Anything else keeps the older shape: generate the column, then finish it.
-    """
-    flags = anomaly_flags if anomaly_flags is not None else [False] * count
-    repeat = repeat_gen.parse(gen.attrs)
-    if repeat is not None:
-        return _repeat_values(gen, repeat, count, run)
-    if is_dynamic_template(gen):
-        return _cells_by_address(gen, count, run, flags, instants_out)
     # A formula or a date offset in a branch reads the row's own columns; it has nothing to lay
     # out and nothing of the per-row draw below to share.
     if branch_derived.is_row_local_derived(gen):
         return branch_derived.values(gen, count, run, instants_out)
-    if not per_row.per_row_buildable(gen, count, run):
-        return _finish(
-            _generate(gen, count, run, instants_out),
-            gen.attrs,
-            run.prng,
-            flags,
-            run,
-            gen.type,
-            instants_out,
+    own = modifiers.modifiers_of(gen)
+    bare = gen if own is None else gen.bare()
+    key_of = _key_once(run, count)
+    spec = repeat_gen.parse(gen.attrs)
+    if spec is None:
+        raws = _drawn_values(bare, count, run, instants_out)
+        if own is None:
+            return raws
+        return modifiers.finish_values(gen, raws, run, own, key_of, flags, instants_out)
+    list_at = _lists_of(bare, spec, count, run, key_of)
+    out: list[str] = []
+    decks: modifiers.FateDecks | None = None
+    start = 0
+    for i in range(count):
+        drawn = list_at(i)
+        if decks is None:
+            decks = modifiers.fate_decks(own or modifiers.NO_MODIFIERS, key_of)
+        finished = modifiers.finish_list(gen, spec, own, drawn, decks, start)
+        start += len(drawn.raws)
+        out.append(repeat_gen.join(finished.texts, spec))
+        if flags is not None:
+            flags[i] = finished.labels(spec.separator)
+    return out
+
+
+def _key_once(run: _Run, count: int) -> modifiers.ColumnKey:
+    """The stream a column is laid out on, asked for when something is: a build with no column of
+    its own draws it, once."""
+    key: tuple[str, str] | None = None
+
+    def key_of() -> tuple[str, str]:
+        nonlocal key
+        if key is None:
+            key = per_row.layout_draws(run, count, run.prng)
+        return key
+
+    return key_of
+
+
+def _lists_of(
+    gen: Gen, spec: repeat_gen.Spec, count: int, run: _Run, key_of: modifiers.ColumnKey
+) -> repeat_keyed.ListAt:
+    """The lists of a repeating column as they are drawn, asked for one after another."""
+    if not is_dynamic_template(gen):
+        return repeat_keyed.drawn_lists(gen, spec, count, run, key_of)
+    # The address of a template is completed by a column: the lists of each address apart.
+    lists: list[Callable[[], modifiers.RawList]] = [lambda: modifiers.RawList([])] * count
+    for part in dynamic_template.parts(gen, count, run):
+        size = len(part.positions)
+        list_at = repeat_keyed.drawn_lists(
+            part.gen, spec, size, part.run, _key_once(part.run, size)
         )
+        for k, i in enumerate(part.positions):
+            lists[i] = partial(list_at, k)
+    return lambda position: lists[position]()
+
+
+def drawn_list(gen: Gen, run: _Run) -> modifiers.RawList:
+    """One list on its own, as it is drawn."""
+    spec = repeat_gen.parse(gen.attrs)
+    if spec is None:
+        return modifiers.RawList([])
+    return _lists_of(gen, spec, 1, run, _key_once(run, 1))(0)
+
+
+def _drawn_values(gen: Gen, count: int, run: _Run, instants_out: list[Instant] | None) -> list[str]:
+    """The values of a generator without ``repeat=``, as they are drawn.
+
+    Row by row when the generator allows it, off the very stream the streaming engine uses, so
+    the two produce the same bytes from one seed.
+    """
+    if is_dynamic_template(gen):
+        return _cells_by_address(gen, count, run, instants_out)
+    if not per_row.per_row_buildable(gen, count, run):
+        return _generate(gen, count, run, instants_out)
 
     seed, stream_id = per_row.keyed(run)  # type: ignore[misc]
     out: list[str] = []
@@ -2675,26 +2364,31 @@ def _column_cells(
             rows=[row],
             per_row=True,
         )
-        single = [False]
-        # One row's instant lands in its own scratch list: the inner call knows nothing of `i`,
-        # and handing it `instants_out` would append rows that a later `missing=` pass could no
-        # longer line up with.
+        # One row's instant lands in its own scratch list: the inner call knows nothing of `i`.
         scratch: list[Instant] | None = [] if instants_out is not None else None
-        out.append(
-            _finish(
-                _generate(gen, 1, one, scratch),
-                gen.attrs,
-                one.prng,
-                single,
-                None,
-                None,
-                scratch,
-                one,
-            )[0]
-        )
-        flags[i] = single[0]
+        out.append(_generate(gen, 1, one, scratch)[0])
         if instants_out is not None:
             instants_out.append(instants_mod.only(scratch))
+    return out
+
+
+def _cells_by_address(
+    gen: Gen, count: int, run: _Run, instants_out: list[Instant] | None
+) -> list[str]:
+    """A template whose address a column completes: the cells of each address apart."""
+    out = [""] * count
+    dates: list[Instant] = [None] * count
+    for part in dynamic_template.parts(gen, count, run):
+        size = len(part.positions)
+        made: list[Instant] | None = None if instants_out is None else []
+        values = _drawn_values(part.gen, size, part.run, made)
+        instants_mod.fill(made, size)
+        for k, i in enumerate(part.positions):
+            out[i] = values[k]
+            if made is not None:
+                dates[i] = made[k]
+    if instants_out is not None:
+        instants_out += dates
     return out
 
 
@@ -2761,7 +2455,7 @@ def _generate(
         # streaming engines key them.
         lengths = deck_columns.number_length_choices_of(gen)
         if lengths is not None and len(lengths) > 1:
-            return deck_columns.number_length_values(gen, lengths, count, run, _one_value)
+            return deck_columns.number_length_values(gen, lengths, count, run)
         distribution = attrs.get("distribution")
         if distribution is not None and trim(distribution):
             return _distribute(attrs, count, prng, run)

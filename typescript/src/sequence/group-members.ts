@@ -12,7 +12,15 @@ import { buildGenValues } from './build.js';
 import type { CellNotes } from './cell-notes.js';
 import { composesOwnValue } from './composed.js';
 import type { SequenceBuildContext } from './context.js';
-import { type CellParts, keptOf, loosest, partsOfCell, tellsParts } from './dealt-parts.js';
+import {
+  type CellParts,
+  firmnessOfPart,
+  type GenPart,
+  keptOf,
+  loosest,
+  partsOfCell,
+  tellsParts,
+} from './dealt-parts.js';
 import {
   cellGens,
   type Keep,
@@ -172,7 +180,7 @@ export function groupMembers(
           const cell = keep === KEEP_DEALT ? cellAt(row) : undefined;
           if (cell) {
             const loose = loosest(cell, firmnessIn);
-            const holds = (gen: GenSpec): boolean => firmnessIn(gen) < loose;
+            const holds = (part: GenPart): boolean => firmnessOfPart(part, firmnessIn) < loose;
             return redrawLoosest(cell, holds, draw, locale, now, oneRow, row);
           }
           const kept = keep === KEEP_NOTHING ? {} : { pick: pickAt(row), held: heldAt?.(row) };
@@ -376,7 +384,7 @@ interface Kept {
 /** A cell with the parts that `holds` names as they were, and the others drawn again. */
 function redrawLoosest(
   { parts }: CellParts,
-  holds: (gen: GenSpec) => boolean,
+  holds: (part: GenPart) => boolean,
   prng: () => number,
   locale: string,
   now: number,
@@ -390,7 +398,7 @@ function redrawLoosest(
     if (part.kind === 'data') {
       const read = caseDataReader(part.text, ctx.inject, ctx.hasColumn, ctx.valueAt);
       value += read ? read(row) : part.text;
-    } else if (holds(part.gen)) {
+    } else if (holds(part)) {
       value += part.dealt?.text ?? '';
     } else {
       const gen = keepingPick(part.gen, part.dealt?.pick, part.dealt?.held?.());

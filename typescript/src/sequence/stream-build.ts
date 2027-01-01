@@ -42,10 +42,12 @@ import {
   standardNormal,
   timeseriesValueAt,
 } from '../generators/timeseries.js';
-import { parseAnomaly } from '../generators/anomaly.js';
 import { seekableUniforms } from '../prng/seekable.js';
 import { atRow, exactQuantileSweep, rowLinkedFileValue } from './stream-quantile.js';
-import { anomalyFlagSequence, missingAnomalyMod, type RawAt } from './stream-anomaly.js';
+import { type FinishedColumn, finishColumn, type RawColumn } from './stream-modifiers.js';
+import { modifiersOf, type RawList } from './modifiers.js';
+import { readsOwnValue } from './bound-columns.js';
+import { printsDate } from './instants.js';
 import { buildMixSeq } from './stream-mix.js';
 import { httpInputWindows, lazy, rememberLastRow, rememberRows } from './stream-lazy.js';
 import { lazyFormula } from './formula.js';
@@ -60,7 +62,6 @@ import {
   withGenItems,
 } from './list-items.js';
 import { dealtTo, type DrawnCell, redrawnCells } from './settled-cells.js';
-import { datedColumn, printsDate } from './stream-instants.js';
 import { isDynamicTemplateGen, streamDynamicTemplate } from './dynamic-template.js';
 import { instantReader, isDateOffset, lazyDateOffset } from './date-offset.js';
 import { parentRowFilter } from './assemble.js';
@@ -78,10 +79,10 @@ import {
   distinctValues,
   envDistinctFuseError,
 } from './stream-distinct-errors.js';
-import { redrawUntilFresh, redrawUntilFreshAt } from './repeat-distinct.js';
 import { type GroupMember, groupMembers } from './group-members.js';
 import {
   type ColumnRun,
+  blanksLast,
   drawnAgain,
   loosenessOf,
   offsetAgain,
@@ -101,13 +102,9 @@ import {
 import { caseDataReader } from '../processor/interpolate.js';
 import { keepDate, partsOf } from '../date/kept.js';
 import { dateAxis } from '../generators/date.js';
-import {
-  resolveGenAnomalyFlagTextAt,
-  resolveGenInstantAt,
-  resolveGenValueAt,
-} from './gen-resolve.js';
+import { resolveGenInstantAt, resolveGenValueAt } from './gen-resolve.js';
 import { weightColumnOf } from '../generators/weighted.js';
-import { joinPartsOpt, parseRepeat, repeatDeal, withoutRepeat } from './repeat.js';
+import { parseRepeat, repeatDeal, withoutRepeat } from './repeat.js';
 import { lengthGroupAt } from './repeat-shares.js';
 import {
   advertiseFields,
@@ -123,15 +120,16 @@ import {
   streamListedValues,
   walkedChoices,
   walkedColumn,
-  withListLengths,
+  withDeal,
 } from './stream-listed.js';
 
 export type { Domain } from './stream-domain.js';
 import {
   numberLengthChoicesOf,
-  pinLength,
   weightedTemplatePack,
   wholeColumnPackBody,
+  withLength,
+  withoutModifiers,
 } from './stream-weighted.js';
 import { StreamUnsupportedError, unsupported } from './stream-errors.js';
 import {
@@ -417,11 +415,15 @@ export function buildLazyRegistry(
       for (const [name, seq] of fields) registry[`${spec.name}.${name}`] = seq;
       advertiseFields(spec, fieldParents, parents);
     } else if (spec.gen) {
-      const {
-        sequence,
-        parentCapable,
-        flag: builtFlag,
-      } = build(spec.name, spec.gen, domain, seed, locale, now, options);
+      const { sequence, parentCapable, flag } = build(
+        spec.name,
+        spec.gen,
+        domain,
+        seed,
+        locale,
+        now,
+        options,
+      );
       registry[spec.name] = sequence;
       if (parentCapable) parents.set(spec.name, parentCapable);
       const drawn = drawnSequence(
@@ -430,10 +432,6 @@ export function buildLazyRegistry(
         (gen) => build(spec.name, gen, domain, seed, locale, now, options).sequence,
       );
       if (drawn) registry[drawnName(spec.name)] = drawn;
-      // A repeating gen builds its own label alongside the values; everything
-      // else derives one separately.
-      const flag =
-        builtFlag ?? anomalyFlagSequence(spec.gen, seed, spec.name, domain, locale, now, options);
       if (flag) registry[flag.name] = flag.sequence;
     }
   }
@@ -523,17 +521,7 @@ function buildConditionalSeq(
     const domain = domainOfBranch(k);
     const { sequence, flag } = build(streamId, b.gen, domain, seed, locale, now, options);
     const flagName = (b.gen.attrs['anomaly_flag'] ?? '').trim();
-    return {
-      seq: sequence,
-      flagName,
-      // A repeating gen builds its label alongside its values; everything else
-      // derives one over the same domain the branch drew on.
-      flagSeq:
-        flagName === ''
-          ? undefined
-          : (flag?.sequence ??
-            anomalyFlagSequence(b.gen, seed, streamId, domain, locale, now, options)?.sequence),
-    };
+    return { seq: sequence, flagName, flagSeq: flag?.sequence };
   });
 
   const value = lazy(name, (i) => {
@@ -635,10 +623,8 @@ function switchResolvers(
   return out;
 }
 
-interface BuildResult {
-  sequence: Sequence;
-  parentCapable?: ParentCapable;
-  flag?: { name: string; sequence: Sequence };
+interface BuildResult extends Pick<FinishedColumn, 'sequence' | 'flag'> {
+  readonly parentCapable?: ParentCapable | undefined;
 }
 
 export function build(
@@ -651,35 +637,48 @@ export function build(
   options: SequenceBuildOptions,
 ): BuildResult {
   const run: ColumnRun = { streamId, seed, locale, now, options };
+  const { again } = options;
+  const modifiers = modifiersOf(gen);
+  const column = (by: GenSpec, raw: RawColumn): BuildResult => {
+    const place = { streamId, seed, domain, options };
+    const finished = finishColumn(by, parseRepeat(by.attrs), raw, place);
+    return { sequence: withDeal(by, domain, run, finished), flag: finished.flag };
+  };
+  const bare = modifiers ? withoutModifiers(gen) : gen;
+  if (again && modifiers?.missing) {
+    const was = build(streamId, gen, domain, seed, locale, now, { ...options, again: undefined });
+    // The value itself decides whether it may go missing, so another one could not stand for it.
+    if (readsOwnValue(modifiers.missing.when)) return was;
+    const raw = drawnColumn(bare, domain, run);
+    return blanksLast(gen, was, again, (by) => column(by, raw));
+  }
+  const raw = drawnColumn(bare, domain, run);
+  const { parentCapable } = raw;
+  return {
+    ...column(gen, raw),
+    parentCapable: modifiers && parentCapable ? { ...parentCapable, plain: false } : parentCapable,
+  };
+}
+
+/** The column as it is drawn: `gen` carries no modifier. */
+function drawnColumn(gen: GenSpec, domain: Domain, run: ColumnRun): RawColumn {
+  const { streamId, seed, locale, now, options } = run;
   if (isDynamicTemplateGen(gen)) {
     refuseIfAnAddressIs(gen, streamId, { packs: options.packs, locale });
-    const over = (id: string, one: GenSpec, rows: Domain): BuildResult => {
-      const part = build(id, one, rows, seed, locale, now, options);
-      if (part.flag) return part;
-      const flag = anomalyFlagSequence(one, seed, id, rows, locale, now, options);
-      return flag ? { ...part, flag } : part;
-    };
-    const built = streamDynamicTemplate(streamId, gen, domain, seed, locale, options, over);
-    const { sequence } = built;
-    return { ...built, sequence: withListLengths(gen, domain, run, sequence) };
+    return streamDynamicTemplate(gen, domain, run, (id, one, rows) =>
+      drawnColumn(one, rows, { ...run, streamId: id }),
+    );
   }
   const { again } = options;
   const loose = again ? loosenessOf(gen, streamCtx(options), locale) : FIXED;
   if (again && loose > DEALT) {
-    const once = { ...options, again: undefined };
-    const { sequence } = build(streamId, gen, domain, seed, locale, now, once);
-    return { sequence: drawnAgain(gen, sequence, loose, again, { ...run, options: once }) };
+    const once = { ...run, options: { ...options, again: undefined } };
+    return drawnAgain(gen, drawnColumn(gen, domain, once), domain, loose, again, once);
   }
   if (options.walksChoices && gen.type === 'advanced_regex' && hasWeightedChoice(gen, undefined)) {
     return walkedChoices(gen, domain, run);
   }
-  const raw: { at?: RawAt } = {};
-  const built = buildValueSequence(streamId, gen, domain, seed, locale, now, options, raw);
-  const { sequence } = built;
-  const result = { ...built, sequence: withListLengths(gen, domain, run, sequence) };
-  if (result.flag || !raw.at) return result;
-  const flag = anomalyFlagSequence(gen, seed, streamId, domain, locale, now, options, raw.at);
-  return flag ? { ...result, flag } : result;
+  return buildValueSequence(streamId, gen, domain, seed, locale, now, options);
 }
 
 function buildValueSequence(
@@ -690,8 +689,7 @@ function buildValueSequence(
   locale: string,
   now: number,
   options: SequenceBuildOptions,
-  raw: { at?: RawAt },
-): BuildResult {
+): RawColumn {
   const { has, popIndexAt } = domain;
 
   // What the lazy path cannot answer a row at a time, refused while the column
@@ -699,9 +697,6 @@ function buildValueSequence(
   // `stream-refusals.ts`, which holds the reasoning and the rest of the group.
   refuseIfLazyImpossible(gen, streamId, { packs: options.packs, locale });
 
-  // `missing`/`anomaly` for the inline-built types below (counters, timeseries,
-  // pattern, text). The `else` branch reaches them via resolveGenValueAt →
-  // buildGenValues, so it must NOT be wrapped again.
   // A weighted file takes the SAME exact-quota road as `text`: proportions from
   // the data instead of from the config, honoured exactly rather than sampled.
   const weightColumn = gen.type === 'file' ? weightColumnOf(gen.attrs) : undefined;
@@ -721,17 +716,19 @@ function buildValueSequence(
   // the row mapped into it by index, never decided from a single-cell draw.
   const weightedPack = weightedTemplatePack(gen, options.packs, locale);
   const genRepeat = parseRepeat(gen.attrs);
-  const mod = missingAnomalyMod(gen, seed, streamId, genRepeat?.max ?? 1, options);
-
-  const wrapLazy = (resolve: (i: number) => string | undefined): Sequence => {
-    // Publish the untouched value so `anomaly_flag` can ask whether the row was
-    // really spiked, rather than only whether it was selected.
-    raw.at = resolve;
-    return lazy(streamId, mod ? (i) => mod(i, resolve(i)) : resolve);
-  };
-  /** A column built here with the date of its `r`-th value, blanked where `missing=` blanks. */
+  const wrapLazy = (resolve: (i: number) => string | undefined): Sequence =>
+    lazy(streamId, resolve);
+  /** The column with the date of its `r`-th value beside it. */
   const dated = (seq: Sequence, dateOf: ((r: number) => CellInstant) | undefined): Sequence =>
-    dateOf ? datedColumn(seq, gen, seed, streamId, options, popIndexAt, raw.at, dateOf) : seq;
+    dateOf
+      ? {
+          ...seq,
+          instantAt: (i) => {
+            const r = popIndexAt(i);
+            return r === undefined ? undefined : dateOf(r);
+          },
+        }
+      : seq;
 
   /*
    * A pack whose BODY apportions a share over the whole column — the shape that
@@ -758,9 +755,7 @@ function buildValueSequence(
       inject: packBody.inject,
     });
     const cellAt = (r: number): string => interpolate(packBody.output, packBody.inject, r, inner);
-    if (genRepeat) {
-      return repeatedBody(streamId, gen, genRepeat, cellAt, domain, seed, mod ?? undefined);
-    }
+    if (genRepeat) return repeatedBody(genRepeat, cellAt, domain, { seed, streamId });
     return {
       sequence: dated(
         wrapLazy((i) => atRow(popIndexAt(i), cellAt)),
@@ -778,15 +773,7 @@ function buildValueSequence(
     gen.attrs['order'] === 'sequential' &&
     weightColumn === undefined
   ) {
-    const walked = walkedColumn(
-      streamId,
-      gen,
-      genRepeat,
-      options.dataSources ?? {},
-      popIndexAt,
-      seed,
-      mod ?? undefined,
-    );
+    const walked = walkedColumn(gen, genRepeat, options.dataSources ?? {}, domain);
     if (walked) return walked;
     const at = walkedValueAt(gen, parseRepeat(gen.attrs), options.dataSources ?? {});
     return {
@@ -879,18 +866,7 @@ function buildValueSequence(
 
   const listed = streamListedValues(gen, weightColumn, weightedPack, options, locale);
   if (listed) {
-    const { jointDecks } = options;
-    return listedColumn(
-      streamId,
-      listed,
-      genRepeat,
-      domain,
-      seed,
-      mod ?? undefined,
-      wrapLazy,
-      gen,
-      jointDecks,
-    );
+    return listedColumn(listed, genRepeat, domain, { seed, streamId }, options.jointDecks);
   }
 
   // `length="2,10-12" percent="85,15"`: the LENGTH GROUP is dealt from a deck on
@@ -909,7 +885,7 @@ function buildValueSequence(
     const sequence = wrapLazy((i) => {
       const group = lengthChoices[pickAt(i) ?? -1];
       if (!group) return undefined;
-      return resolveGenValueAt(pinLength(gen, group), i, seed, streamId, locale, now, options);
+      return resolveGenValueAt(withLength(gen, group), i, seed, streamId, locale, now, options);
     });
     return { sequence: { ...sequence, pickAt } };
   }
@@ -922,72 +898,20 @@ function buildValueSequence(
     const single = withoutRepeat(gen);
     const deal = domain.lengths ?? repeatDeal(genRepeat, seed, streamId);
     const groupAt = lengthGroupAt(single, seed, streamId);
-    // `read` is handed the element's place in its row and the generator that draws it.
-    const perElement = <T>(i: number, read: (k: number, drawn: GenSpec) => T): T[] | undefined => {
+    const listAt = (i: number): RawList | undefined => {
       const r = popIndexAt(i);
       if (r === undefined) return undefined;
-      const out: T[] = [];
       const { keep, start } = groupAt ? deal.at(r) : { keep: deal.keepAt(r), start: 0 };
-      for (let k = 0; k < keep; k++) out.push(read(k, groupAt ? groupAt(start + k) : single));
-      return out;
+      // The stream ids are the ones the memory engine uses, `distinct` redraws included, so the two
+      // agree value for value.
+      const again = (k: number, suffix: string): string => {
+        const drawn = groupAt ? groupAt(start + k) : single;
+        const element = `${streamId}#e${String(k)}${suffix}`;
+        return resolveGenValueAt(drawn, i, seed, element, locale, now, options);
+      };
+      return { raws: Array.from({ length: keep }, (_, k) => again(k, '')), again };
     };
-    const flagName = gen.attrs['anomaly_flag']?.trim();
-    // A drawn generator has no pool to draw down, so `distinct` is rejection
-    // sampling on fresh sub-streams — the same ids the memory engine uses, so
-    // the two agree value for value.
-    const drawAt = (drawn: GenSpec, i: number, k: number, suffix: string): string =>
-      resolveGenValueAt(drawn, i, seed, `${streamId}#e${String(k)}${suffix}`, locale, now, options);
-    const sequence = lazy(streamId, (i) => {
-      const seen: string[] = [];
-      return joinPartsOpt(
-        perElement(i, (k, drawn) => {
-          const value = genRepeat.distinct
-            ? redrawUntilFresh(seen, gen, (suffix) => drawAt(drawn, i, k, suffix))
-            : drawAt(drawn, i, k, '');
-          seen.push(value);
-          return value;
-        }),
-        genRepeat,
-      );
-    });
-    if (flagName === undefined || flagName.trim() === '' || !parseAnomaly(gen.attrs)) {
-      return { sequence };
-    }
-    // Same loop, same sub-stream ids as the values above — so element k's label
-    // describes element k's value and nothing else.
-    return {
-      sequence,
-      flag: {
-        name: flagName,
-        // The flag list is a parallel list of true/false, never a running total —
-        // accumulating it would be meaningless — so it joins with the separator
-        // alone rather than through joinParts.
-        // Under `distinct` the surviving value may have come off `#e{k}r3` rather
-        // than the first attempt, so the flag has to be resolved on the SAME
-        // sub-stream. Replaying the draw is what finds out which one won; asking
-        // the first attempt would flag a value that was thrown away.
-        sequence: lazy(flagName, (i) => {
-          const seen: string[] = [];
-          return perElement(i, (k, drawn) => {
-            let suffix = '';
-            if (genRepeat.distinct) {
-              const won = redrawUntilFreshAt(seen, gen, (s) => drawAt(drawn, i, k, s));
-              seen.push(won.value);
-              suffix = won.suffix;
-            }
-            return resolveGenAnomalyFlagTextAt(
-              drawn,
-              i,
-              seed,
-              `${streamId}#e${String(k)}${suffix}`,
-              locale,
-              now,
-              options,
-            );
-          })?.join(genRepeat.separator);
-        }),
-      },
-    };
+    return { listAt };
   }
   const sequence = lazy(streamId, (i) =>
     has(i) ? resolveGenValueAt(gen, i, seed, streamId, locale, now, options) : undefined,

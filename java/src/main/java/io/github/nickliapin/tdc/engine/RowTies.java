@@ -58,7 +58,7 @@ record RowTies(List<String> columns, List<String> conditions, List<String> teste
     }
     for (String when : conditions) {
       answers.add(
-          (row, k) -> String.valueOf(MemoryEngine.missingRowEligible(when, registry, row, "")));
+          (row, k) -> String.valueOf(Modifiers.missingRowEligible(when, registry, row, "")));
     }
     answers.addAll(beside);
     if (answers.isEmpty()) {

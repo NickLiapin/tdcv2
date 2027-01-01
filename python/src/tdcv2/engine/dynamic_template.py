@@ -30,11 +30,12 @@ from ..model.config import Gen
 from ..packs import DataPacks, template_paths
 from ..sequence.instants import Instant
 from . import memory, per_row
+from .modifiers import RawList
 from .stream_domain import Domain, ParentCapable, Partition, counted_partition
+from .stream_modifiers import RawColumn
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from .memory import _Run
-    from .stream import Built
 
 Column = Callable[[int], "str | None"]
 
@@ -137,12 +138,6 @@ def parts(gen: Gen, count: int, run: _Run) -> Iterator[Part]:
         yield Part(own, addresses.gen_of(part), over)
 
 
-def written_out(gen: Gen, run: _Run) -> Gen:
-    """The gen of a build of one row, with the address of that row written out."""
-    addresses = Addresses(gen, run.config.locale, run.packs, _cells_of(run))
-    return addresses.gen_of(addresses.at(per_row.absolute_row(run, 0)))
-
-
 def _cells_of(run: _Run) -> Callable[[str, int], str | None]:
     def cell_at(name: str, row: int) -> str | None:
         if run.has_column is None or run.value_at is None or not run.has_column(name):
@@ -183,15 +178,6 @@ class _LengthsAt:
 # ── streaming ───────────────────────────────────────────────────────────────────────────────
 
 
-@dataclass(frozen=True, slots=True)
-class Streamed:
-    """The column for the streaming engines, its ``anomaly_flag`` label and its dates."""
-
-    column: Column
-    flag: Column
-    dates: Callable[[int], Instant]
-
-
 def streamed(
     stream_id: str,
     gen: Gen,
@@ -200,8 +186,8 @@ def streamed(
     count: int,
     addresses: Addresses,
     dealt: Mapping[str, ParentCapable],
-    build_part: Callable[[str, Gen, Domain], Built],
-) -> Streamed:
+    build_part: Callable[[str, Gen, Domain], RawColumn],
+) -> RawColumn:
     """The column read a row at a time. An address is built when the first row that reads it is."""
 
     def address_at(i: int) -> int:
@@ -232,9 +218,9 @@ def streamed(
             meet_next()
         return firsts[part]
 
-    built: dict[int, Built] = {}
+    built: dict[int, RawColumn] = {}
 
-    def built_at(i: int) -> Built | None:
+    def built_at(i: int) -> RawColumn | None:
         if i == following:
             meet_next()
         part = rows.part_at(i)
@@ -246,21 +232,23 @@ def streamed(
             found = built[part] = build_part(name, addresses.gen_of(part), rows.domain(part))
         return found
 
+    if repeat is not None:
+
+        def list_at(i: int) -> RawList | None:
+            part = built_at(i)
+            return None if part is None or part.list_at is None else part.list_at(i)
+
+        return RawColumn(list_at=list_at)
+
     def column(i: int) -> str | None:
         part = built_at(i)
-        return None if part is None else part.column(i)
-
-    def flag(i: int) -> str | None:
-        part = built_at(i)
-        if part is None:
-            return None
-        return "false" if part.flag is None else part.flag(i)
+        return None if part is None or part.column is None else part.column(i)
 
     def dates(i: int) -> Instant:
         part = built_at(i)
         return None if part is None or part.dates is None else part.dates(i)
 
-    return Streamed(column, flag, dates)
+    return RawColumn(column, dates=dates)
 
 
 def _dealt_rows(

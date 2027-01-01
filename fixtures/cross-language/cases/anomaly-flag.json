@@ -8,12 +8,12 @@
       "expected": [
         "b|1|false",
         "a|1|false",
-        "a|2000|true",
-        "a|1|false",
-        "b|3000|true",
-        "a|1|false",
+        "a|2|false",
+        "a|1000|true",
         "b|3|false",
-        "b|1|false"
+        "a|1000|true",
+        "b|3|false",
+        "b|1000|true"
       ]
     },
     {
@@ -23,12 +23,12 @@
       "expected": [
         "b|1|false",
         "a|1|false",
-        "a|2000|true",
-        "a|1|false",
-        "b|3000|true",
-        "a|1|false",
+        "a|2|false",
+        "a|1000|true",
         "b|3|false",
-        "b|1|false"
+        "a|1000|true",
+        "b|3|false",
+        "b|1000|true"
       ]
     },
     {
@@ -38,10 +38,10 @@
       "expected": [
         "b|7|false",
         "a|1|false",
-        "a|2000|true",
-        "a|1|false",
+        "a|2|false",
+        "a|1000|true",
         "b|9|false",
-        "a|1|false",
+        "a|1000|true",
         "b|9|false",
         "b|7|false"
       ]
@@ -52,13 +52,13 @@
       "config": "<tdc><env count=\"8\" seed=\"s7\" local=\"en\" mode=\"memory\"><sequence name=\"Z\"><gen type=\"number\" value=\"1..99\" length=\"5\" anomaly=\"0.4\" anomaly_factor=\"3\"/></sequence><sequence name=\"D\"><gen type=\"number\" value=\"1..99\" decimals=\"2\" anomaly=\"0.4\" anomaly_factor=\"0.5\"/></sequence><sequence name=\"P\"><gen type=\"number\" value=\"10..99\" anomaly=\"0.4\" anomaly_factor=\"10\"/></sequence></env><block><line><data>${{Z}} ${{D}} ${{P}}</data></line></block></tdc>",
       "expected": [
         "00014 85.66 28",
-        "00117 6.45 740",
-        "00046 40.97 740",
-        "00261 29.91 980",
-        "00053 11.52 690",
-        "00054 19.55 31",
-        "00090 20.69 31",
-        "00089 17.56 61"
+        "00039 12.89 74",
+        "00138 81.94 74",
+        "00261 29.91 98",
+        "00159 11.52 69",
+        "00018 39.09 310",
+        "00270 20.69 310",
+        "00089 8.78 61"
       ]
     },
     {
@@ -67,17 +67,17 @@
       "config": "<tdc><env count=\"12\" seed=\"af\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"40..60\" anomaly=\"0.5\" anomaly_factor=\"10\" anomaly_flag=\"IsOut\" missing=\"0.5\" missing_as=\"NULL\"/></sequence></env><block><line><data>${{V}} ${{IsOut}}</data></line></block></tdc>",
       "expected": [
         "NULL false",
-        "NULL false",
-        "550 true",
-        "47 false",
-        "41 false",
-        "NULL false",
-        "NULL false",
-        "NULL false",
-        "420 true",
-        "53 false",
         "540 true",
-        "NULL false"
+        "55 false",
+        "47 false",
+        "410 true",
+        "NULL false",
+        "NULL false",
+        "NULL false",
+        "42 false",
+        "NULL false",
+        "NULL false",
+        "44 false"
       ]
     },
     {
@@ -88,13 +88,13 @@
         "NULL false",
         "1010 true",
         "NULL false",
-        "1030 true",
+        "103 false",
         "104 false",
         "NULL false",
         "NULL false",
-        "1070 true",
-        "1080 true",
         "NULL false",
+        "108 false",
+        "1090 true",
         "NULL false",
         "NULL false"
       ]
@@ -124,17 +124,17 @@
       "config": "<tdc><env count=\"12\" seed=\"unit-test\" local=\"en\" mode=\"memory\"><sequence name=\"Age\"><gen type=\"number\" value=\"18..60\"/></sequence>\n    <sequence name=\"Inc\"><gen type=\"number\" value=\"100..999\" missing=\"0.5\" missing_when=\"Age < 45\"/></sequence></env><block><line><data>${{Age}},[${{Inc}}]</data></line></block></tdc>",
       "expected": [
         "50,[848]",
-        "35,[707]",
+        "35,[]",
         "48,[204]",
         "56,[806]",
         "35,[680]",
         "58,[986]",
         "41,[]",
-        "31,[]",
+        "31,[842]",
         "45,[295]",
-        "21,[904]",
-        "30,[]",
-        "19,[562]"
+        "21,[]",
+        "30,[870]",
+        "19,[]"
       ]
     },
     {
@@ -234,17 +234,17 @@
       "config": "<tdc><env count=\"12\" seed=\"mar-flag\" local=\"en\" mode=\"memory\"><sequence name=\"Age\"><gen type=\"number\" value=\"18..60\"/></sequence><sequence name=\"TS\"><gen type=\"timeseries\" base=\"100\" trend=\"1\" noise=\"0.2\" anomaly=\"0.5\" anomaly_factor=\"10\" anomaly_flag=\"IsOut\" missing=\"1\" missing_as=\"NA\" missing_when=\"Age > 40\"/></sequence></env><block><line><data>${{Age}},${{TS}},${{IsOut}}</data></line></block></tdc>",
       "expected": [
         "56,NA,false",
-        "35,101,false",
+        "35,1010,true",
         "30,102,false",
         "37,1030,true",
-        "38,1040,true",
-        "35,1050,true",
-        "33,106,false",
+        "38,104,false",
+        "35,105,false",
+        "33,1060,true",
         "41,NA,false",
         "46,NA,false",
         "45,NA,false",
         "50,NA,false",
-        "34,111,false"
+        "34,1110,true"
       ]
     },
     {
@@ -253,17 +253,17 @@
       "config": "<tdc><env count=\"12\" seed=\"mar-flag\" local=\"en\" mode=\"disk\"><sequence name=\"Age\"><gen type=\"number\" value=\"18..60\"/></sequence><sequence name=\"TS\"><gen type=\"timeseries\" base=\"100\" trend=\"1\" noise=\"0.2\" anomaly=\"0.5\" anomaly_factor=\"10\" anomaly_flag=\"IsOut\" missing=\"1\" missing_as=\"NA\" missing_when=\"Age > 40\"/></sequence></env><block><line><data>${{Age}},${{TS}},${{IsOut}}</data></line></block></tdc>",
       "expected": [
         "56,NA,false",
-        "35,101,false",
+        "35,1010,true",
         "30,102,false",
         "37,1030,true",
-        "38,1040,true",
-        "35,1050,true",
-        "33,106,false",
+        "38,104,false",
+        "35,105,false",
+        "33,1060,true",
         "41,NA,false",
         "46,NA,false",
         "45,NA,false",
         "50,NA,false",
-        "34,111,false"
+        "34,1110,true"
       ]
     },
     {
@@ -271,26 +271,26 @@
       "description": "anomaly_flag beside a missing_when= that reads ANOTHER column, on a generator that is drawn row by row. The streaming engines decide that flag in a one-row build of its own, which was not told its row: the condition read row 0 for every row, so the flag said true beside cells the value had blanked and false beside spikes the condition never reached. Every engine now runs the flag in the very build that made the value.",
       "config": "<tdc><env count=\"20\" seed=\"flag-when\" local=\"en\" mode=\"memory\"><sequence name=\"C\"><gen type=\"text\" value=\"a,b\"/></sequence><sequence name=\"V\"><gen type=\"regex\" value=\"[1-9][0-9]{2}\" anomaly=\"0.4\" anomaly_factor=\"10\" anomaly_flag=\"F\" missing=\"0.5\" missing_when=\"C == a\"/></sequence></env><block><line><data>${{C}}|${{V}}|${{F}}</data></line></block></tdc>",
       "expected": [
-        "a||false",
-        "a||false",
+        "a|1700|true",
+        "a|913|false",
         "b|106|false",
         "a||false",
         "a||false",
-        "a||false",
+        "a|5650|true",
         "b|1520|true",
-        "b|8650|true",
+        "b|865|false",
         "b|108|false",
         "b|8130|true",
         "a||false",
-        "b|570|false",
-        "a|926|false",
+        "b|5700|true",
+        "a||false",
         "b|3680|true",
         "b|832|false",
         "a|931|false",
-        "b|949|false",
+        "b|9490|true",
+        "a|381|false",
         "a||false",
-        "a||false",
-        "b|3610|true"
+        "b|361|false"
       ]
     },
     {
@@ -299,16 +299,16 @@
       "config": "<tdc><env count=\"10\" seed=\"listed-flag\" local=\"en\" mode=\"memory\"><sequence name=\"T\"><gen type=\"text\" value=\"10,20,30\" repeat=\"1..3\" anomaly=\"0.4\" anomaly_factor=\"10\" anomaly_flag=\"TF\" missing=\"0.2\"/></sequence><sequence name=\"F\"><gen type=\"file\" src=\"sample-ages.txt\" repeat=\"1..3\" separator=\";\" anomaly=\"0.4\" anomaly_factor=\"10\" anomaly_flag=\"FF\"/></sequence><sequence name=\"P\"><gen type=\"template\" value=\"usa.phoneAreaCode\" repeat=\"2\" anomaly=\"0.4\" anomaly_factor=\"10\" anomaly_flag=\"PF\"/></sequence></env><block><line><data>${{T}}|${{TF}}|${{F}}|${{FF}}|${{P}}|${{PF}}</data></line></block></tdc>",
       "dataPath": "data",
       "expected": [
-        "20,30|false,false|29;47|false;false|606,7250|false,true",
-        "100,10|true,false|410;38|true;false|510,5160|false,true",
-        "30|false|31|false|217,380|false,false",
-        "20,300|false,true|41;52|false;false|412,5170|false,true",
-        ",10,|false,false,false|23|false|651,2240|false,true",
-        "30,,|false,false,false|340;410;52|true;true;false|9190,840|true,false",
-        "200|true|470;230;290|true;true;true|740,327|false,false",
-        "300,20,20|true,false,false|38;41;41|false;false;false|645,4400|false,true",
-        "10,20|false,false|410;34|true;false|8010,231|true,false",
-        "100|true|310|true|5620,9490|true,true"
+        "20,300|false,true|29;470|false;true|606,7250|false,true",
+        ",100|false,true|41;380|false;true|510,516|false,false",
+        "30|false|310|true|2170,3800|true,true",
+        "20,300|false,true|41;520|false;true|4120,517|true,false",
+        ",10,10|false,false,false|23|false|651,224|false,false",
+        "300,30,10|true,false,false|34;41;520|false;false;true|9190,8400|true,true",
+        "|false|47;23;29|false;false;false|740,327|false,false",
+        "300,200,|true,true,false|38;410;410|false;true;true|645,440|false,false",
+        "10,20|false,false|410;34|true;false|801,231|false,false",
+        "100|true|31|false|5620,9490|true,true"
       ]
     },
     {
@@ -450,7 +450,7 @@
         "1 [8] [false]",
         "4 [6] [false]",
         "7 [15,13] [false,false]",
-        "6 [160,13] [true,false]",
+        "6 [16,130] [false,true]",
         "4 [1] [false]",
         "9 [] []",
         "2 [3] [false]",
@@ -469,7 +469,7 @@
         "1 [8] [false]",
         "4 [6] [false]",
         "7 [15,13] [false,false]",
-        "6 [160,13] [true,false]",
+        "6 [16,130] [false,true]",
         "4 [1] [false]",
         "9 [] []",
         "2 [3] [false]",
@@ -483,13 +483,13 @@
       "config": "<tdc><env count=\"8\" seed=\"s1\"><sequence name=\"Total\"><gen type=\"number\" value=\"1..9\" anomaly=\"0.5\" anomaly_flag=\"Bad\"/></sequence><sequence name=\"Reason\" parent=\"Bad.true\"><gen type=\"text\" value=\"late,lost\"/></sequence><pool name=\"Items\" count=\"8\"><sequence name=\"Price\"><gen type=\"number\" value=\"1..9\" anomaly=\"0.4\" anomaly_factor=\"100\" anomaly_flag=\"Spike\"/></sequence><mix name=\"Grade\" percent=\"60,40\" flag=\"Odd\"><case><data>ok</data></case><case anomaly=\"true\"><data>??</data></case></mix><sequence name=\"Note\"><gen type=\"text\" value=\"both\" if=\"Odd && Spike\"/><gen type=\"text\" value=\"spike\" if=\"Spike\"/><gen type=\"text\" value=\"odd\" if=\"Odd\"/><gen type=\"text\" value=\"-\"/></sequence><sequence name=\"Why\" parent=\"Spike.true\"><gen type=\"text\" value=\"typo,refund\"/></sequence></pool><sequence name=\"Item\"><gen type=\"pool\" value=\"Items\"/></sequence></env><block><line><data>${{Total}} ${{Reason}} | ${{Item.Price}} ${{Item.Grade}} ${{Item.Note}} ${{Item.Why}}</data></line></block></tdc>",
       "expected": [
         "5  | 3 ok - ",
-        "5  | 200 ok spike refund",
+        "50 late | 200 ok spike refund",
         "70 late | 7 ok - ",
-        "90 late | 3 ?? odd ",
-        "70 late | 800 ok spike typo",
-        "5  | 3 ?? odd ",
-        "4  | 200 ok spike refund",
-        "50 lost | 3 ?? odd "
+        "9  | 3 ?? odd ",
+        "7  | 8 ok - ",
+        "50 late | 3 ?? odd ",
+        "40 lost | 200 ok spike refund",
+        "5  | 3 ?? odd "
       ]
     },
     {
@@ -498,13 +498,13 @@
       "config": "<tdc><env count=\"8\" seed=\"s1\"><sequence name=\"Total\"><gen type=\"number\" value=\"1..9\" anomaly=\"0.5\" anomaly_flag=\"Bad\"/></sequence><sequence name=\"Reason\" parent=\"Bad.true\"><gen type=\"text\" value=\"late,lost\"/></sequence><pool name=\"Items\" per=\"row\" count=\"1..2\"><sequence name=\"Price\"><gen type=\"number\" value=\"1..9\" anomaly=\"0.4\" anomaly_factor=\"100\" anomaly_flag=\"Spike\"/></sequence><mix name=\"Grade\" percent=\"60,40\" flag=\"Odd\"><case><data>ok</data></case><case anomaly=\"true\"><data>??</data></case></mix><sequence name=\"Note\"><gen type=\"text\" value=\"both\" if=\"Odd && Spike\"/><gen type=\"text\" value=\"spike\" if=\"Spike\"/><gen type=\"text\" value=\"odd\" if=\"Odd\"/><gen type=\"text\" value=\"-\"/></sequence><sequence name=\"Why\" parent=\"Spike.true\"><gen type=\"text\" value=\"typo,refund\"/></sequence></pool></env><block><line><data>${{Total}} ${{Reason}} | ${{Items.Price}} ${{Items.Grade}} ${{Items.Note}} ${{Items.Why}}</data></line></block></tdc>",
       "expected": [
         "5  | 2,2 ??,ok odd,- ,",
-        "5  | 600 ok spike refund",
-        "70 late | 9,2 ??,ok odd,- ,",
-        "90 late | 300 ?? both typo",
-        "70 late | 2,8 ??,?? odd,odd ,",
-        "5  | 8,1 ??,?? odd,odd ,",
-        "4  | 6 ok - ",
-        "50 lost | 500,1 ok,ok spike,- typo,"
+        "50 late | 6 ok - ",
+        "70 late | 900,2 ??,ok both,- refund,",
+        "9  | 300 ?? both typo",
+        "7  | 2,800 ??,?? odd,both ,refund",
+        "50 late | 8,1 ??,?? odd,odd ,",
+        "40 lost | 600 ok spike typo",
+        "5  | 5,1 ok,ok -,- ,"
       ]
     },
     {
@@ -513,10 +513,10 @@
       "config": "<tdc><env count=\"6\" seed=\"flag-spaces\" local=\"en\"><sequence name=\"N\"><gen type=\"number\" value=\"1..9\" anomaly=\"0.5\" anomaly_factor=\"100\" anomaly_flag=\" F \"/></sequence></env><block><line><data>${{N}} ${{F}}</data></line></block></tdc>",
       "expected": [
         "7 false",
-        "300 true",
-        "2 false",
+        "3 false",
+        "200 true",
         "400 true",
-        "1 false",
+        "100 true",
         "800 true"
       ]
     },
@@ -526,10 +526,10 @@
       "config": "<tdc><env count=\"6\" seed=\"flag-spaces\" local=\"en\" mode=\"memory\"><sequence name=\"N\"><gen type=\"number\" value=\"1..9\" anomaly=\"0.5\" anomaly_factor=\"100\" anomaly_flag=\" F \"/></sequence></env><block><line><data>${{N}} ${{F}}</data></line></block></tdc>",
       "expected": [
         "7 false",
-        "300 true",
-        "2 false",
+        "3 false",
+        "200 true",
         "400 true",
-        "1 false",
+        "100 true",
         "800 true"
       ]
     }

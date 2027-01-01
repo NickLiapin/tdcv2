@@ -5,13 +5,14 @@
  */
 
 import { seekableGen } from '../prng/seekable.js';
-import { buildGenValues, streamCtx, type SequenceBuildOptions } from './build.js';
+import { buildGenValues, drawnList, streamCtx, type SequenceBuildOptions } from './build.js';
 import type { SequenceBuildContext } from './context.js';
+import type { RawList } from './modifiers.js';
 import type { CellInstant, GenSpec } from './types.js';
 
 /**
  * The context of the one-row build behind row `i` of a column — one definition, because the
- * value, its anomaly flag and its instant must all come out of the SAME build.
+ * value and its instant must come out of the SAME build.
  *
  * `rows: [i]` tells the build which ABSOLUTE row it is, so anything that reads a sibling
  * column — a distribution parameter written as an expression, a `missing_when=` condition —
@@ -54,10 +55,23 @@ export function resolveGenValueAt(
   return buildGenValues(gen, 1, seekableGen(seed, streamId, i), locale, now, ctx)[0] ?? '';
 }
 
+/** The same for a list: the elements of row `i` as they are drawn. `gen` carries no modifier. */
+export function resolveGenListAt(
+  gen: GenSpec,
+  i: number,
+  seed: string,
+  streamId: string,
+  locale: string,
+  now: number,
+  options: SequenceBuildOptions,
+): RawList {
+  const ctx = oneRowCtx(options, i, seed, streamId);
+  return drawnList(gen, seekableGen(seed, streamId, i), locale, now, ctx);
+}
+
 /**
- * Row `i` of a column that is built whole: its modifiers come off the column's own `#anom` and
- * `#miss` streams, and the elements of a list off the column's `#e{k}`. The gen is held to what the
- * row was dealt (`keepingPick`), since one row has no deck to deal from.
+ * Row `i` of a column that is built whole: the elements of a list come off the column's `#e{k}`. The
+ * gen is held to what the row was dealt (`keepingPick`), since one row has no deck to deal from.
  */
 export function resolveColumnValueAt(
   gen: GenSpec,
@@ -67,53 +81,33 @@ export function resolveColumnValueAt(
   locale: string,
   now: number,
   options: SequenceBuildOptions,
-  flagTextOut?: string[],
 ): string {
-  const ctx = { ...streamCtx(options), perRow: false, rows: [i], seed, streamId };
-  const draw = seekableGen(seed, streamId, i);
-  return buildGenValues(gen, 1, draw, locale, now, ctx, flagTextOut)[0] ?? '';
+  const ctx = wholeCtx(options, i, seed, streamId);
+  return buildGenValues(gen, 1, seekableGen(seed, streamId, i), locale, now, ctx)[0] ?? '';
 }
 
-/**
- * Whether row `i` of an independent-path gen was selected as an anomaly — the
- * seekable twin of `resolveGenValueAt`, for the `anomaly_flag` column in the
- * streaming engines. Re-runs the same per-row build so the flag reflects exactly
- * the draw that spiked (or didn't spike) the value.
- */
-export function resolveGenAnomalyFlagAt(
+/** The same for a list: the elements of row `i` as they are drawn. */
+export function resolveColumnListAt(
   gen: GenSpec,
   i: number,
   seed: string,
   streamId: string,
   locale: string,
   now: number,
-  options: SequenceBuildOptions = {},
-): boolean {
-  return resolveGenAnomalyFlagTextAt(gen, i, seed, streamId, locale, now, options) === 'true';
+  options: SequenceBuildOptions,
+): RawList {
+  const ctx = wholeCtx(options, i, seed, streamId);
+  return drawnList(gen, seekableGen(seed, streamId, i), locale, now, ctx);
 }
 
-/**
- * The anomaly label for row `i` as TEXT. With `repeat` this is a LIST parallel
- * to the value list (`"false,true,false"`), so the label says WHICH element of
- * the batch was the outlier — not merely that the batch contained one. Without
- * `repeat` it is plain `"true"`/`"false"`.
- */
-export function resolveGenAnomalyFlagTextAt(
-  gen: GenSpec,
+/** The context of a whole column, at one row of it. */
+function wholeCtx(
+  options: SequenceBuildOptions,
   i: number,
   seed: string,
   streamId: string,
-  locale: string,
-  now: number,
-  options: SequenceBuildOptions = {},
-): string {
-  // The very build `resolveGenValueAt` makes for the row. This one used to run without the
-  // row, so a `missing_when=` that reads another column read row 0's: the flag said `true`
-  // beside a cell the value build had blanked, wherever the two rows' conditions differed.
-  const flags: string[] = [];
-  const ctx = oneRowCtx(options, i, seed, streamId);
-  buildGenValues(gen, 1, seekableGen(seed, streamId, i), locale, now, ctx, flags);
-  return flags[0] ?? 'false';
+): SequenceBuildContext {
+  return { ...streamCtx(options), perRow: false, rows: [i], seed, streamId };
 }
 
 /**

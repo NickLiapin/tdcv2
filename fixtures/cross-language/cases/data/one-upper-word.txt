@@ -1,0 +1,5 @@
+---
+address: common.demo.one_upper_word
+generator: tdc
+---
+<gen type="regex" value="[a-z]{4}" case="upper"/>

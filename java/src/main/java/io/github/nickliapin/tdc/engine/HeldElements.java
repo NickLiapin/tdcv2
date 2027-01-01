@@ -11,6 +11,7 @@ import java.util.function.IntFunction;
 import java.util.function.IntUnaryOperator;
 import java.util.function.LongFunction;
 import java.util.function.Supplier;
+import java.util.stream.LongStream;
 
 /**
  * What the elements of a cell were dealt, for a cell that is drawn again.
@@ -21,6 +22,9 @@ import java.util.function.Supplier;
  * taken, the digits may be drawn again and the share may not. So the generator that draws the cell
  * again is told what each of its elements was dealt ({@link Config.Gen#held}): the branches, the
  * length group, or the place in the body.
+ *
+ * <p>{@code anomaly=} and {@code missing=} are shares as well, and deal a spike or a blank to each
+ * value of any generator ({@link Modifiers}). The element drawn again keeps those too.
  *
  * <p>It is worked out when a cell is drawn again and not before: most columns never need it. A
  * length group follows from the element's number alone; the branches of a pattern do not, since
@@ -44,8 +48,23 @@ final class HeldElements {
       IntUnaryOperator rowAt,
       Repeat.Deal lengths) {}
 
+  /** What the elements of the cell at a place of a column were dealt. */
+  interface HeldAt {
+
+    /**
+     * @param eligible whether {@code missing_when=} picked the value of the cell, where the
+     *     condition asks about the value: see {@link Config.Fate#eligible}; null anywhere else
+     */
+    List<Config.HeldElement> at(int place, Boolean eligible);
+  }
+
   /** Does this generator deal a share to its elements? */
   static boolean dealsTo(Config.Gen gen, DistinctShares.Lists known) {
+    return Modifiers.dealsFates(gen) || dealsToDraws(gen, known);
+  }
+
+  /** Is a share of it decided before the element is drawn? */
+  private static boolean dealsToDraws(Config.Gen gen, DistinctShares.Lists known) {
     if ("template".equals(gen.type())) {
       return PackRedraw.laysOutBody(gen, known);
     }
@@ -60,9 +79,60 @@ final class HeldElements {
   }
 
   /** What the elements of the cell at a place were dealt; null for any other generator. */
-  static IntFunction<List<Config.HeldElement>> of(Config.Gen gen, Column column) {
+  static HeldAt of(Config.Gen gen, Column column) {
+    IntFunction<List<Config.HeldElement>> drawnAt = drawnElements(gen, column);
+    if (!Modifiers.dealsFates(gen)) {
+      return drawnAt == null ? null : (place, eligible) -> drawnAt.apply(place);
+    }
+    FatesAt fatesAt = fatesOf(gen, column);
+    return (place, eligible) -> {
+      List<Config.Fate> fates = fatesAt.at(place, eligible);
+      if (drawnAt == null) {
+        return fates.stream().map(Config.HeldElement::of).toList();
+      }
+      List<Config.HeldElement> drawn = drawnAt.apply(place);
+      List<Config.HeldElement> held = new ArrayList<>(fates.size());
+      for (int k = 0; k < fates.size(); k++) {
+        held.add(drawn.get(k).with(fates.get(k)));
+      }
+      return held;
+    };
+  }
+
+  /** What {@code anomaly=} and {@code missing=} dealt the elements of the cell at a place. */
+  private interface FatesAt {
+    List<Config.Fate> at(int place, Boolean eligible);
+  }
+
+  /**
+   * A cell that holds one value and is drawn again was not left blank; an element of a list may have
+   * been, and stays so.
+   */
+  private static FatesAt fatesOf(Config.Gen gen, Column column) {
+    Modifiers.FateDecks decks =
+        Modifiers.of(gen).fateDecks(() -> new PerRow.Draws(column.seed(), column.streamId()));
+    Repeat.Spec repeat = Repeat.parse(gen.attrs());
+    if (repeat == null) {
+      return (place, eligible) ->
+          List.of(new Config.Fate(decks.spiked().test(place), false, eligible));
+    }
+    Repeat.Deal deal =
+        column.lengths() != null
+            ? column.lengths()
+            : Repeat.deal(repeat, column.seed(), column.streamId());
+    return (place, eligible) -> {
+      Repeat.Slots slots = deal.at(place);
+      return LongStream.range(slots.start(), slots.start() + slots.keep())
+          .mapToObj(decks::fate)
+          .toList();
+    };
+  }
+
+  /** The part of it that says how the element is drawn. */
+  private static IntFunction<List<Config.HeldElement>> drawnElements(
+      Config.Gen gen, Column column) {
     PackGenerator.Run run = column.run();
-    if (!dealsTo(gen, new DistinctShares.Lists(run.packs(), run.config(), run.baseDir()))) {
+    if (!dealsToDraws(gen, new DistinctShares.Lists(run.packs(), run.config(), run.baseDir()))) {
       return null;
     }
     String seed = column.seed();
@@ -86,7 +156,7 @@ final class HeldElements {
           int slot = Math.toIntExact(slots.start() + k);
           held.add(
               new Config.HeldElement(
-                  null, null, stream -> redraw.at(slot, stream), String.valueOf(slot)));
+                  null, null, stream -> redraw.at(slot, stream), null, String.valueOf(slot)));
         }
         return held;
       };
@@ -98,7 +168,7 @@ final class HeldElements {
         List<Config.HeldElement> held = new ArrayList<>(slots.keep());
         for (int k = 0; k < slots.keep(); k++) {
           Config.Gen group = groupAt.apply(slots.start() + k);
-          held.add(new Config.HeldElement(group, null, null, group.attr("length", "")));
+          held.add(new Config.HeldElement(group, null, null, null, group.attr("length", "")));
         }
         return held;
       };
@@ -119,7 +189,7 @@ final class HeldElements {
             Config.ElementWalk walk = walks.get();
             String stream = repeat == null ? streamId : streamId + "#e" + k;
             walk.draw(Seekable.generator(seed, stream, row));
-            held.add(new Config.HeldElement(null, walk, null, walk.path()));
+            held.add(new Config.HeldElement(null, walk, null, null, walk.path()));
           }
           known.add(held);
         }

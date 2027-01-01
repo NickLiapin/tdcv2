@@ -125,8 +125,8 @@ through a window is a row or two away from the shares; see
 :::caution[`missing=` on the same generator changes the counts]
 The shares are dealt first, and `missing=` then blanks cells without regard to which
 value they hold. So `percent="90,10" missing="0.5"` over a thousand rows
-gives about 450 / 50 / 500 blank: the RATIO of the surviving values is still 90:10, and
-the absolute counts are not what `percent` alone would give.
+gives exactly 500 blank, and about 450 and 50 of the two values: the RATIO of the surviving
+values stays near 90:10, and the absolute counts are not what `percent` alone would give.
 
 That is not a rounding slip, and no ordering fixes it — the two requests are inconsistent.
 Exactly 100 `fail` rows AND half the file blank would make `fail` 100 of the 500 surviving
@@ -274,7 +274,8 @@ walked row draws nothing, so there is no draw to make without replacement.
 empty and a few values sit far outside the normal range. `missing=` injects blank
 cells (missing-completely-at-random gaps); `anomaly=` injects outliers so a
 downstream pipeline or model has something abnormal to cope with. Both attach to the
-generator like `case=` and are applied after the value is produced.
+generator like `case=` and are applied after the value is produced. Both are shares, and as
+exact as `percent=`: `missing="0.3"` is 3 blank cells in every 10 rows.
 
 Both change what the column looks like as a whole — some
 cells empty, a few values far out of range — rather than how the underlying value is

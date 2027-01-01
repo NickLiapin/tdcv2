@@ -10,7 +10,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { drawDistinct, parseRepeat, RepeatError } from '../../src/sequence/repeat.js';
-import { redrawUntilFresh } from '../../src/sequence/repeat-distinct.js';
+import { freshElement } from '../../src/sequence/repeat-distinct.js';
 import { parse, parseStrict } from '../../src/parser/index.js';
 import { render, type RenderOptions } from '../../src/processor/render.js';
 import { validate } from '../../src/validator/index.js';
@@ -304,9 +304,11 @@ describe('the pieces underneath', () => {
     expect(hits).toBe(99);
   });
 
-  it('redrawUntilFresh gives up loudly instead of returning a duplicate', () => {
+  it('freshElement gives up loudly instead of returning a duplicate', () => {
     const gen = { type: 'regex', attrs: { value: 'x' } };
-    expect(() => redrawUntilFresh(['x'], gen, () => 'x')).toThrow(RepeatError);
-    expect(redrawUntilFresh(['x'], gen, (s) => (s === '' ? 'x' : 'y'))).toBe('y');
+    expect(() => freshElement(['x'], 1, gen, () => ({ value: 'x' }))).toThrow(RepeatError);
+    expect(
+      freshElement(['x'], 1, gen, (s) => ({ value: s === 'r1' ? 'x' : 'y', from: s })),
+    ).toEqual({ value: 'y', from: 'r2' });
   });
 });

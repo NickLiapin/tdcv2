@@ -65,12 +65,16 @@ internal static class PackGenerator
             OuterInstants = null,
             OuterLists = null,
             MostRows = null,
+            Eligible = null,
             Total = runTotal,
             Measured = printed is null ? null : new HashSet<string>(StringComparer.Ordinal) { printed },
         };
 
         if (body.Single is { } single)
         {
+            // It reads no column: there is none beside it.
+            ctx = ctx with { HasSibling = null, SiblingAt = null, ItemsOf = null, InstantsOf = null };
+
             // One that keeps a share over the whole column is the one-sequence body the streaming
             // engine builds from it: a sequence whose one unnamed part composes its value, so the
             // part is keyed `value#p0` as any first part is. Any other is built with no stream at
@@ -79,7 +83,8 @@ internal static class PackGenerator
                 ? MemoryEngine.ColumnValues(
                     single, count, prng, ctx, new PerRow.Stream(seed, SingleName + "#p0", null), null,
                     instants)
-                : MemoryEngine.Generate(single, count, prng, ctx with { Total = null }, instants);
+                : MemoryEngine.ColumnValues(
+                    single, count, prng, ctx with { Total = null }, null, null, instants);
         }
 
         Pinned pinned = Pin(body.Sequences, callerAttrs);

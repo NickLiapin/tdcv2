@@ -77,6 +77,11 @@ final class BoundColumns {
     return RowTies.merged(walk.found);
   }
 
+  /** Does this {@code missing_when=} ask about the very value it may blank? */
+  static boolean readsOwnValue(String when) {
+    return when != null && !columnsIn(when, Imperfections.MISSING_VALUE_NAME::equals).isEmpty();
+  }
+
   /** What one generator answers to. {@code moves} names the columns the same uniq rearranges. */
   static RowTies ofGen(Config.Gen gen, Predicate<String> isColumn, Predicate<String> moves) {
     List<String> columns = readBy(gen, isColumn);
@@ -89,8 +94,7 @@ final class BoundColumns {
     // `_value` is the cell itself, so the truth is about the pair of them, and only the same values
     // beside it keep it. A fellow column that moves too keeps the truth by its value, unless it is
     // the only thing the condition reads: then the truth goes with it.
-    boolean byValue =
-        !columnsIn(missing.when(), Imperfections.MISSING_VALUE_NAME::equals).isEmpty();
+    boolean byValue = readsOwnValue(missing.when());
     if (byValue) {
       columns.addAll(tested);
     } else if (tested.stream().distinct().count() > 1) {

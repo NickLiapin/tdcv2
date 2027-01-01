@@ -5338,7 +5338,7 @@
       {
         "code": "TDC193",
         "message": "anomaly_flag=\"F\" has no \"anomaly\" on the same <gen> — nothing to flag",
-        "hint": "Add anomaly=\"p\" (a probability 0..1) to inject outliers, or remove anomaly_flag."
+        "hint": "Add anomaly=\"p\" (a share, 0..1) to inject outliers, or remove anomaly_flag."
       }
     ],
     "attributes.json/a-gen-in-an-env-level-distinct-is-an-unknown-child": [

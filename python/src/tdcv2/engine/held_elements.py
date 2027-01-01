@@ -7,6 +7,9 @@ text of a cell taken, the digits may be drawn again and the share may not. So th
 draws the cell again is told what each of its elements was dealt (``Gen.held``): the branches, the
 length group, or the place in the body.
 
+``anomaly=`` and ``missing=`` are shares as well, and deal a spike or a blank to each value of any
+generator (``modifiers.py``). The element drawn again keeps those too.
+
 It is worked out when a cell is drawn again and not before: most columns never need it. A length
 group follows from the element's number alone; the branches of a pattern do not, since which rows
 reach a choice under a repeat is decided by the rows above, and the column is walked once more.
@@ -17,21 +20,23 @@ The port of the reference's ``held-elements.ts``.
 from __future__ import annotations
 
 from collections.abc import Callable, Hashable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from typing import TYPE_CHECKING
 
 from ..generators import advanced_regex, number
 from ..generators import repeat as repeat_gen
-from ..model.config import Gen, HeldElement
+from ..model.config import Fate, Gen, HeldElement
 from ..prng import seekable
-from . import pack_redraw, repeat_shares
+from . import modifiers, pack_redraw, repeat_shares
 
 if TYPE_CHECKING:
     from .memory import _Run
 
-#: What the elements of the cell at a place, or on a row, were dealt.
-HeldAt = Callable[[int], "Sequence[HeldElement] | None"]
+#: What the elements of the cell at a place were dealt. The second argument says whether
+#: ``missing_when=`` picked the value of the cell, where the condition asks about the value: see
+#: ``Fate.eligible``.
+HeldAt = Callable[[int, "bool | None"], "Sequence[HeldElement]"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,6 +52,11 @@ class HeldColumn:
 
 def deals_to_elements(gen: Gen, run: _Run) -> bool:
     """Does this generator deal a share to its elements?"""
+    return modifiers.deals_fates(gen) or _deals_to_draws(gen, run)
+
+
+def _deals_to_draws(gen: Gen, run: _Run) -> bool:
+    """Is a share of it decided before the element is drawn?"""
     if gen.type == "template":
         return pack_redraw.lays_out_body(gen, run)
     if gen.type == "advanced_regex":
@@ -58,7 +68,46 @@ def deals_to_elements(gen: Gen, run: _Run) -> bool:
 
 def held_elements(gen: Gen, column: HeldColumn) -> HeldAt | None:
     """What the elements of the cell at a place were dealt; ``None`` for any other generator."""
-    if not deals_to_elements(gen, column.run):
+    drawn_at = _drawn_elements(gen, column)
+    if not modifiers.deals_fates(gen):
+        return None if drawn_at is None else lambda place, _eligible: drawn_at(place)
+    fates_at = _fates_of(gen, column)
+
+    def held_at(place: int, eligible: bool | None) -> Sequence[HeldElement]:
+        fates = fates_at(place, eligible)
+        if drawn_at is None:
+            return [HeldElement((None, fate), fate=fate) for fate in fates]
+        drawn = drawn_at(place)
+        return [
+            replace(own, key=(own.key, fate), fate=fate)
+            for own, fate in zip(drawn, fates, strict=True)
+        ]
+
+    return held_at
+
+
+def _fates_of(gen: Gen, column: HeldColumn) -> Callable[[int, bool | None], Sequence[Fate]]:
+    """What ``anomaly=`` and ``missing=`` dealt the elements of the cell at a place. A cell that
+    holds one value and is drawn again was not left blank; an element of a list may have been, and
+    stays so."""
+    seed, stream_id = column.run.config.seed, column.stream_id
+    own = modifiers.modifiers_of(gen) or modifiers.NO_MODIFIERS
+    decks = modifiers.fate_decks(own, lambda: (seed, stream_id))
+    repeat = repeat_gen.parse(gen.attrs)
+    if repeat is None:
+        return lambda place, eligible: [Fate(decks.spiked(place), False, eligible)]
+    deal = column.lengths or repeat_gen.RepeatDeal(repeat, seed, stream_id)
+
+    def of_list(place: int, _eligible: bool | None) -> Sequence[Fate]:
+        keep, start = deal.at(place)
+        return [decks.fate(start + k) for k in range(keep)]
+
+    return of_list
+
+
+def _drawn_elements(gen: Gen, column: HeldColumn) -> Callable[[int], Sequence[HeldElement]] | None:
+    """The part of it that says how the element is drawn."""
+    if not _deals_to_draws(gen, column.run):
         return None
     config, stream_id = column.run.config, column.stream_id
     seed = config.seed

@@ -97,7 +97,7 @@ def values(
             return memory._column_values(body.single, count, stream, None, instants_out)
         # Any other is built with no stream at all, so what it lays out is dealt under a key drawn
         # from the generator.
-        return memory._generate(body.single, count, inner, instants_out)
+        return memory._column_values(body.single, count, inner, None, instants_out)
 
     pinned = pin(body.sequences, caller.attrs)
     build = Build(

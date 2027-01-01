@@ -29,8 +29,6 @@ import type { HttpSession } from '../generators/http-column.js';
 import { dateAxis, dateGenerator } from '../generators/date.js';
 import { keepDate, partsOf } from '../date/kept.js';
 
-import { applyAnomaly, parseAnomaly } from '../generators/anomaly.js';
-import { applyMissing, missingEligibility, parseMissing } from '../generators/missing.js';
 import { numberGenerator } from '../generators/number.js';
 import { patternGenDraws, patternGenValue } from '../generators/pattern.js';
 import { regexGenerator } from '../generators/regex.js';
@@ -44,15 +42,18 @@ import {
   timeseriesValueAt,
 } from '../generators/timeseries.js';
 import { resolveTemplate } from '../templates/resolver.js';
-import { buildDynamicTemplate, isDynamicTemplateGen } from './dynamic-template.js';
+import {
+  buildDynamicTemplate,
+  dynamicTemplateLists,
+  isDynamicTemplateGen,
+} from './dynamic-template.js';
 import { openUnit, seekableGen, seekableUniforms } from '../prng/seekable.js';
 import {
   absoluteRow,
   exactTextLayout,
-  keysModifierDraws,
   keyedDraws,
   layoutDraws,
-  listedValues,
+  ownStream,
   perRowBuildable,
   withRows,
 } from './per-row.js';
@@ -62,13 +63,12 @@ import {
   numberLengthValues,
   packBodyValues,
 } from './deck-columns.js';
-import { numberLengthChoicesOf } from './stream-weighted.js';
+import { numberLengthChoicesOf, withoutModifiers } from './stream-weighted.js';
 export { patternGenForGen } from './pattern-source.js';
 export { pickSequential, sequentialIndex, sequentialList, walkedValueAt } from './sequential.js';
 import { patternGenForGen } from './pattern-source.js';
 import { pickSequential, sequentialIndex, sequentialList } from './sequential.js';
 
-import { genFormatter } from '../format/transforms.js';
 import type { AttrMap } from '../processor/attrs.js';
 
 import type { CellInstant, GenSpec, Sequence, SequenceRegistry, SequenceSpec } from './types.js';
@@ -91,15 +91,20 @@ import type { LinkedFileRowPlan, SequenceBuildContext } from './context.js';
 import type { ParentCapable } from './stream-domain.js';
 import { buildUniqueValues } from './uniq-simple.js';
 import { buildFileValues } from './file-values.js';
-import { parseRepeat } from './repeat.js';
+import { joinParts, parseRepeat, type RepeatSpec } from './repeat.js';
+import { drawnLists, type ListRun } from './repeat-keyed.js';
 import {
-  buildKeyedRepeatBody,
-  buildKeyedRepeatDraws,
-  buildKeyedRepeatLayout,
-  buildWalkedRepeat,
-} from './repeat-keyed.js';
-import { ownStream } from './build-elements.js';
-import { DateKeeper, measuredColumns, NO_DATE, withInstants } from './instants.js';
+  type ColumnKey,
+  type FateDecks,
+  fateDecks,
+  finishList,
+  finishValues,
+  listFates,
+  modifiersOf,
+  NO_MODIFIERS,
+  type RawList,
+} from './modifiers.js';
+import { DateKeeper, measuredColumns, withInstants } from './instants.js';
 import { registerLivedPool } from './group-pool.js';
 import { soleItem, withGenItems } from './list-items.js';
 import { enforceRecordUniq } from './enforce-uniq.js';
@@ -469,6 +474,7 @@ export function buildSequences(
       ...measuredColumns(options.siblings ?? specs),
       ...(options.measured ?? []),
     ]),
+    eligible: new Map(),
     dealtColumns: new Set(
       specs.flatMap((spec) =>
         grouped.has(spec.name) && tellsParts(spec, { packs: options.packs, locale })
@@ -1019,12 +1025,12 @@ export function streamCtx(options: SequenceBuildOptions): SequenceBuildContext {
 }
 
 /**
- * Produce `count` values for a gen, then apply `anomaly` and `missing` (MCAR)
- * if set — one extra PRNG draw per row, so it's deterministic. This is the
- * in-memory (Engine 1) path; independent gens in streaming reach it via
- * `resolveGenValueAt`, while the inline-built streaming types (text, counters,
- * timeseries, pattern) apply the same two modifiers seekably in stream-build.ts
- * (`missingAnomalyMod`).
+ * `count` values of a generator: drawn, then spiked, blanked and spelled by the attributes that say
+ * so (`modifiers.ts`). This is the in-memory engine's road; the streaming ones reach it a row at a
+ * time through `resolveGenValueAt`, with a generator that carries no such attribute.
+ *
+ * `flagTextOut` takes the `anomaly_flag=` label of each row — for a list, one label per element —
+ * and `instantsOut` the date behind it.
  */
 export function buildGenValues(
   gen: GenSpec,
@@ -1041,155 +1047,104 @@ export function buildGenValues(
   if (isRowLocalDerived(gen)) {
     return rowLocalDerivedValues(gen, count, prng, locale, ctx, instantsOut);
   }
-  if (isDynamicTemplateGen(gen)) {
+  const modifiers = modifiersOf(gen);
+  const bare = modifiers ? withoutModifiers(gen) : gen;
+  let key: ColumnKey | undefined;
+  const keyOf = (): ColumnKey => (key ??= layoutDraws(ctx, count, prng));
+  const spec = parseRepeat(gen.attrs);
+  if (!spec) {
+    const raws = drawnValues(bare, count, prng, locale, now, ctx, instantsOut);
     const beside = { flags: flagTextOut, instants: instantsOut };
-    return buildDynamicTemplate(gen, count, locale, ctx, beside, (one, n, over, own) =>
-      buildGenValues(one, n, prng, locale, now, over, own.flags, own.instants),
-    );
+    return modifiers ? finishValues(gen, raws, ctx, modifiers, keyOf, beside) : raws;
   }
-  // Row by row, off the very stream the streaming engine uses, so the two
-  // engines produce the same bytes from one seed. `gen-resolve.ts` already
-  // calls THIS function that way — one row, `seekableGen(seed, streamId, i)` —
-  // so there is no second implementation to keep in step, only the same one
-  // called the same way. The recursive call has count = 1, which the guard
-  // refuses, and that is what stops this from looping.
-  if (perRowBuildable(gen, count, ctx, locale)) {
-    const seed = ctx.seed ?? '';
-    const streamId = ctx.streamId ?? '';
-    const out = new Array<string>(count);
-    for (let i = 0; i < count; i++) {
-      const flags: string[] | undefined = flagTextOut ? [] : undefined;
-      // One row's instant lands at index 0 of its own scratch: the recursive
-      // call knows nothing of `i`, and reusing `instantsOut` here would have
-      // every row overwrite slot 0 before it was copied out.
-      const one: CellInstant[] | undefined = instantsOut ? [] : undefined;
-      const row = ctx.rows ? (ctx.rows[i] ?? i) : i;
-      // The one-row build carries the row it IS. Without this the inner call
-      // sees the whole `rows` array and reads position 0 out of it, so anything
-      // asking "which row am I" — a distribution parameter written as an
-      // expression — answered "the first" on every row. The streaming path
-      // already narrowed this way (`resolveGenValueAt`), and the two engines
-      // disagreeing about the same question is what made it visible.
-      // `perRow` marks this as a ONE-ROW build, the way the streaming engines
-      // mark theirs. It stops the call below from re-entering this loop, and it
-      // holds anything that is only correct over a whole column to the same
-      // refusal it meets on engines 2 and 3.
-      const rowCtx = { ...ctx, rows: [row], perRow: true };
-      out[i] =
-        buildGenValues(
-          gen,
-          1,
-          seekableGen(seed, streamId, row),
-          locale,
-          now,
-          rowCtx,
-          flags,
-          one,
-        )[0] ?? '';
-      if (flagTextOut && flags) flagTextOut[i] = flags[0] ?? 'false';
-      if (instantsOut && one) instantsOut[i] = one[0];
-    }
-    return out;
+  const listAt = listsOf(bare, spec, { count, prng, locale, now, ctx, keyOf });
+  const out = new Array<string>(count);
+  let decks: FateDecks | undefined;
+  let start = 0;
+  for (let i = 0; i < count; i++) {
+    const list = listAt(i);
+    decks ??= fateDecks(modifiers ?? NO_MODIFIERS, keyOf);
+    const { texts, outliers } = finishList(gen, spec, modifiers, list, listFates(decks, start));
+    start += list.raws.length;
+    out[i] = joinParts(texts, spec);
+    // A parallel list of true/false, never a running total — accumulating it
+    // would mean nothing — so it joins with the separator alone.
+    if (flagTextOut) flagTextOut[i] = outliers.join(spec.separator);
   }
-
-  const repeat = parseRepeat(gen.attrs);
-  if (!repeat) {
-    const flags: boolean[] | undefined = flagTextOut ? [] : undefined;
-    const out = buildGenValuesOnce(gen, count, prng, locale, now, ctx, flags, true, instantsOut);
-    if (flagTextOut && flags) {
-      for (let i = 0; i < count; i++) flagTextOut[i] = flags[i] === true ? 'true' : 'false';
-    }
-    return out;
-  }
-
-  // order="sequential" with a fixed repeat: the row's values are decided by its
-  // position, so none of the layout below applies — nothing to lay out, nothing to draw.
-  const walked = buildWalkedRepeat(gen, repeat, count, ctx, prng, flagTextOut);
-  if (walked) return walked;
-
-  // A listed column deals every element of every row from one deck and reads the
-  // slots the length deck gave the row; anything drawn takes one sub-stream per
-  // element. Which of the two is the streaming engine's own split.
-  const { seed, streamId } = layoutDraws(ctx, count, prng);
-  const listed = listedValues(gen, ctx, locale);
-  if (listed) {
-    return buildKeyedRepeatLayout(repeat, listed, count, ctx, seed, streamId, gen, flagTextOut);
-  }
-  const rest = [locale, now, ctx, seed, streamId, flagTextOut] as const;
-  return (
-    buildKeyedRepeatBody(gen, repeat, count, prng, ...rest) ??
-    buildKeyedRepeatDraws(gen, repeat, count, ...rest)
-  );
+  return out;
 }
 
-function buildGenValuesOnce(
+/** The lists of a repeating column as they are drawn, asked for one after another. */
+function listsOf(gen: GenSpec, spec: RepeatSpec, run: ListRun): (position: number) => RawList {
+  if (!isDynamicTemplateGen(gen)) return drawnLists(gen, spec, run);
+  const { count, locale, ctx } = run;
+  return dynamicTemplateLists(gen, count, locale, ctx, (one, over) => {
+    const keyOf = (): ColumnKey => layoutDraws(over.ctx, over.count, run.prng);
+    return drawnLists(one, spec, { ...run, ...over, keyOf });
+  });
+}
+
+/** One list on its own, as it is drawn. */
+export function drawnList(
+  gen: GenSpec,
+  prng: () => number,
+  locale: string,
+  now: number,
+  ctx: SequenceBuildContext,
+): RawList {
+  let key: ColumnKey | undefined;
+  const keyOf = (): ColumnKey => (key ??= layoutDraws(ctx, 1, prng));
+  const spec = parseRepeat(gen.attrs);
+  return spec ? listsOf(gen, spec, { count: 1, prng, locale, now, ctx, keyOf })(0) : { raws: [] };
+}
+
+/** The values of a generator without `repeat=`, as they are drawn. */
+function drawnValues(
   gen: GenSpec,
   count: number,
   prng: () => number,
   locale: string,
   now: number,
   ctx: SequenceBuildContext,
-  anomalyFlagsOut?: boolean[],
-  rowKeyed = false,
   instantsOut?: CellInstant[],
 ): string[] {
-  const values = buildGenValuesRaw(gen, count, prng, locale, now, ctx, instantsOut);
-  // A column built whole — an inline type, a pack, a file, a body's share — keys its two
-  // modifier draws on the `#anom` and `#miss` streams the streaming engines use. A one-row
-  // build got its PRNG from `seekableGen` already and keeps drawing off it in order.
-  const keyed = rowKeyed && keysModifierDraws(gen, ctx) ? keyedDraws(ctx) : undefined;
-  const drawOn = (purpose: string): ((i: number) => number) =>
-    keyed
-      ? (i) =>
-          seekableUniforms(keyed.seed, `${keyed.streamId}${purpose}`, absoluteRow(ctx, i), 1)[0] ??
-          1
-      : () => prng();
-  const anomaly = parseAnomaly(gen.attrs);
-  const spiked = anomaly ? applyAnomaly(values, anomaly, drawOn('#anom'), anomalyFlagsOut) : values;
-  const missing = parseMissing(gen.attrs);
-  // `applyMissing` blanks IN PLACE and hands back the same array, so the two
-  // "did this row get blanked" tests below cannot ask by identity — they would
-  // compare an array with itself and never fire. Snapshot first, and only when
-  // someone is actually asking.
-  const beforeMissing =
-    missing && (instantsOut ?? anomalyFlagsOut) ? Array.from(spiked) : undefined;
-  /*
-   * `missing_when` decides which rows are eligible — the one attribute that
-   * separates MCAR from MAR and MNAR.
-   *
-   * The scope is deliberately the same one `if=` gets, plus a single reserved
-   * name. `_value` is the value this generator produced for the row, which is
-   * what MNAR means: the chance of a hole depends on what the hole would hide.
-   * Everything else resolves through `ctx.valueAt` — the reader a `<switch>`
-   * inside a `<case>` already uses, which the streaming engine supplies over its
-   * own lazy columns. So this reaches another column exactly as far as the rest
-   * of the language does, and no further: a column declared LATER is not there
-   * to read, on either engine.
-   */
-  const test = missingEligibility(
-    missing?.when,
-    (name) => ctx.hasColumn?.(name) === true,
-    (name, row) => ctx.valueAt?.(name, row) ?? '',
-    ctx.itemsOf,
-  );
-  const eligible =
-    test && ((i: number, value: string): boolean => test(absoluteRow(ctx, i), value));
-  const withMissing = missing ? applyMissing(spiked, missing, drawOn('#miss'), eligible) : spiked;
-  // A blanked cell keeps neither of the two things computed beside it. The INSTANT
-  // goes because a column measuring from this one would otherwise produce a date on
-  // a row whose source says nothing; the anomaly FLAG goes because it is the label a
-  // detector is scored against, and `true` beside an empty cell teaches it something
-  // untrue. (`mask=`/`case=` below change only the SPELLING, which both outlive.)
-  if (beforeMissing) {
-    for (let i = 0; i < count; i++) {
-      if (withMissing[i] === beforeMissing[i]) continue;
-      if (instantsOut?.[i] !== undefined) instantsOut[i] = NO_DATE;
-      if (anomalyFlagsOut) anomalyFlagsOut[i] = false;
-    }
+  if (isDynamicTemplateGen(gen)) {
+    return buildDynamicTemplate(gen, count, locale, ctx, instantsOut, (one, over, dates) =>
+      drawnValues(one, over.count, prng, locale, now, over.ctx, dates),
+    );
   }
-  // Output formatting: `mask=`/`case=` post-process each value (mask then case).
-  const fmt = genFormatter(gen.attrs['mask'], gen.attrs['case']);
-  return fmt ? withMissing.map((v) => fmt(v)) : withMissing;
+  // Row by row, off the very stream the streaming engine uses, so the two
+  // engines produce the same bytes from one seed. `gen-resolve.ts` already
+  // builds that way — one row, `seekableGen(seed, streamId, i)` — so there is
+  // no second implementation to keep in step, only the same one called the
+  // same way.
+  if (!perRowBuildable(gen, count, ctx, locale)) {
+    return buildGenValuesRaw(gen, count, prng, locale, now, ctx, instantsOut);
+  }
+  const seed = ctx.seed ?? '';
+  const streamId = ctx.streamId ?? '';
+  const out = new Array<string>(count);
+  for (let i = 0; i < count; i++) {
+    // One row's instant lands at index 0 of its own scratch: the call knows
+    // nothing of `i`, and reusing `instantsOut` here would have every row
+    // overwrite slot 0 before it was copied out.
+    const one: CellInstant[] | undefined = instantsOut ? [] : undefined;
+    const row = absoluteRow(ctx, i);
+    // The one-row build carries the row it IS. Without this the inner call
+    // sees the whole `rows` array and reads position 0 out of it, so anything
+    // asking "which row am I" — a distribution parameter written as an
+    // expression — answered "the first" on every row. The streaming path
+    // already narrowed this way (`resolveGenValueAt`), and the two engines
+    // disagreeing about the same question is what made it visible.
+    // `perRow` marks this as a ONE-ROW build, the way the streaming engines
+    // mark theirs, and holds anything that is only correct over a whole column
+    // to the same refusal it meets on engines 2 and 3.
+    const rowCtx = { ...ctx, rows: [row], perRow: true };
+    const draw = seekableGen(seed, streamId, row);
+    out[i] = buildGenValuesRaw(gen, 1, draw, locale, now, rowCtx, one)[0] ?? '';
+    if (instantsOut && one) instantsOut[i] = one[0];
+  }
+  return out;
 }
 
 function buildGenValuesRaw(
@@ -1302,8 +1257,6 @@ function buildGenValuesRaw(
       return out;
     }
     case 'number': {
-      // Length groups are dealt and their digits drawn bare; `buildGenValuesOnce` applies the
-      // modifiers to the column once, keyed the way the streaming engines key them.
       const lengths = numberLengthChoicesOf(gen);
       if (lengths && lengths.length > 1) {
         const again = (g: GenSpec, draw: () => number, one: SequenceBuildContext) =>

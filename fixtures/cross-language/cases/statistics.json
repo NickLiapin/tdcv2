@@ -90,13 +90,13 @@
       "name": "missing-token",
       "description": "missing blanks a row with the token it was given",
       "config": "<tdc><env count=\"6\" seed=\"unit-test\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen type=\"text\" value=\"a,b,c,d,e,f\" percent=\"100,,,,,\" missing=\"0.4\" missing_as=\"NULL\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
-      "expected": ["a", "NULL", "a", "a", "a", "a"]
+      "expected": ["NULL", "a", "a", "NULL", "NULL", "a"]
     },
     {
       "name": "anomaly-spike",
       "description": "anomaly multiplies the values it selects",
       "config": "<tdc><env count=\"6\" seed=\"unit-test\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen type=\"number\" value=\"1..9\" anomaly=\"0.3\" anomaly_factor=\"10\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
-      "expected": ["60", "2", "90", "2", "8", "7"]
+      "expected": ["6", "2", "9", "20", "8", "70"]
     },
     {
       "name": "timeseries-peak-at-moves-the-peak",

@@ -11,7 +11,8 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use super::memory::{self, Env, Part, RowLookup};
+use super::column_values::{column_values, Wanted};
+use super::memory::{self, Env, Neighbours, Part, RowLookup};
 use super::{pack_valid, per_row, EngineResult};
 use crate::format::interpolate;
 use crate::generators::date_offset::Instant;
@@ -50,28 +51,25 @@ pub(super) fn values(
     let config = body_config(outer.config, seed.to_string(), &body.inject);
     if let Some(single) = &body.single {
         let env = Env::for_body(&config, &[], Arc::default(), outer);
-        if !memory::pack_needs_whole_column(caller, outer) {
-            // Built with no stream at all, so what it lays out is dealt under a key drawn from the
-            // generator.
-            return memory::generate_into(single, count, prng, &env, instants, None);
-        }
         // One that keeps a share over the whole column is the one-sequence body the streaming engine
         // builds from it: a sequence whose one unnamed part composes its value, so the part is keyed
-        // `value#p0` as any first part is.
-        let mut stream = per_row::Stream::new(seed, &format!("{SINGLE_NAME}#p0"));
-        if one_row {
-            stream = stream.for_one_row();
-        }
-        return memory::column_values_into(
-            single,
-            count,
-            prng,
-            &env,
-            Some(&stream),
-            None,
+        // `value#p0` as any first part is. Any other is built with no stream at all, so what it lays
+        // out is dealt under a key drawn from the generator.
+        let stream = memory::pack_needs_whole_column(caller, outer).then(|| {
+            let mut stream = per_row::Stream::new(seed, &format!("{SINGLE_NAME}#p0"));
+            stream.one_row = one_row;
+            stream
+        });
+        // It reads no column: there is none beside it.
+        let beside = Neighbours {
+            siblings: &env,
+            rows: &[],
+        };
+        let wanted = Wanted {
             instants,
-            None,
-        );
+            ..Wanted::default()
+        };
+        return column_values(single, count, prng, &env, stream.as_ref(), beside, wanted);
     }
 
     let pinned = pin(&body.sequences, &caller.attrs);

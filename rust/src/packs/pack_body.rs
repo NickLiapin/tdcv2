@@ -38,8 +38,9 @@ pub struct PackBody {
     pub validate: Option<Element>,
     /// Every address the body draws from, each once.
     pub(super) draws: Vec<Draw>,
-    /// The body declares a share: a `percent=`, or a weighted choice in an advanced_regex. A share
-    /// is laid out over a whole column; asked for one row, every row takes the largest.
+    /// The body declares a share: a `percent=`, a `missing=`, an `anomaly=`, or a weighted choice in
+    /// an advanced_regex. A share is laid out over a whole column; asked for one row, every row takes
+    /// the largest.
     pub declares_share: bool,
     /// That share is a choice in an advanced_regex, which engine 1 alone keeps.
     pub(super) weighted_choice: bool,
@@ -204,7 +205,7 @@ impl PackBody {
         }
         let weighted_choice = has_weighted_choice(&gen);
         Ok(Self {
-            declares_share: weighted_choice || declared(gen.attr("percent")),
+            declares_share: weighted_choice || shares_its_values(&gen),
             weighted_choice,
             single: Some(gen),
             sequences: Vec::new(),
@@ -220,14 +221,21 @@ impl PackBody {
 pub(crate) fn declares_a_share(spec: &SequenceSpec) -> bool {
     gens_of(spec)
         .into_iter()
-        .any(|gen| has_weighted_choice(gen) || declared(gen.attr("percent")))
+        .any(|gen| has_weighted_choice(gen) || shares_its_values(gen))
         || mixes_of(spec)
             .into_iter()
             .any(|mix| declared(mix.percent.as_deref()))
 }
 
-fn declared(percent: Option<&str>) -> bool {
-    percent.is_some_and(|percent| !percent.trimmed().is_empty())
+/// The attributes of a generator that are a share of its values.
+const SHARES: [&str; 3] = ["percent", "missing", "anomaly"];
+
+fn shares_its_values(gen: &Gen) -> bool {
+    SHARES.iter().any(|name| declared(gen.attr(name)))
+}
+
+fn declared(share: Option<&str>) -> bool {
+    share.is_some_and(|share| !share.trimmed().is_empty())
 }
 
 fn has_weighted_choice(gen: &Gen) -> bool {

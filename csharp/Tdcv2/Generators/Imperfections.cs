@@ -1,6 +1,5 @@
 using Tdcv2.Format;
 using System.Globalization;
-using Tdcv2.Prng;
 
 namespace Tdcv2.Generators;
 
@@ -8,16 +7,9 @@ namespace Tdcv2.Generators;
 /// The two things real data has that generated data usually does not: gaps and outliers.
 /// </summary>
 /// <remarks>
-/// <para>
 /// Both are attributes on any <c>&lt;gen&gt;</c> rather than generator types of their own, because
-/// both apply to whatever the generator produced. They run as a pass over the finished column,
-/// anomaly first and missing second — so a value can be spiked and then blanked, and a blanked value
-/// is never spiked afterwards.
-/// </para>
-/// <para>
-/// Each takes exactly one draw per row when it is active and none at all when it is not. That is
-/// what lets a config add <c>missing="0.1"</c> to one column without changing any other.
-/// </para>
+/// both apply to whatever the generator produced. This is what the attributes say and how a number is
+/// spiked; which values are is dealt in <c>Modifiers</c>.
 /// </remarks>
 public static class Imperfections
 {
@@ -84,74 +76,6 @@ public static class Imperfections
         }
 
         return new Anomaly(p, factor);
-    }
-
-    /// <summary>Blank each ELIGIBLE value with the given probability.</summary>
-    /// <remarks>
-    /// <para>
-    /// Real datasets have holes, and code that has only ever seen complete data tends to fall over
-    /// on the first one. <c>missing_when=</c> decides which rows are eligible, and that one
-    /// attribute is the whole difference between the three mechanisms the literature names:
-    /// MCAR (every row), MAR (eligibility from another column) and MNAR (from the value itself).
-    /// </para>
-    /// <para>
-    /// <paramref name="eligible"/> of null means every row is. <b>The draw is made only for an
-    /// eligible row</b>, and that is deliberate: drawing for every row and discarding the result
-    /// would spend a number per row on a column that may never blank, and would tie the eligible
-    /// rows' randomness to how many ineligible ones came before — so widening a condition would
-    /// change rows it does not cover.
-    /// </para>
-    /// </remarks>
-    public static void ApplyMissing(
-        IList<string> values, Missing spec, Sfc32 prng, Func<int, string, bool>? eligible = null)
-    {
-        if (spec.Probability <= 0)
-        {
-            // No draws at all when nothing can go missing, so `missing="0"` costs nothing.
-            return;
-        }
-
-        for (int i = 0; i < values.Count; i++)
-        {
-            if (eligible is not null && !eligible(i, values[i]))
-            {
-                continue;
-            }
-
-            if (prng.Next() < spec.Probability)
-            {
-                values[i] = spec.Token;
-            }
-        }
-    }
-
-    /// <summary>
-    /// Multiply selected values out of their normal range, for testing detectors and pipelines
-    /// against spikes.
-    /// </summary>
-    /// <remarks>
-    /// A non-numeric value is selected but left alone: an outlier is a numeric idea, and there is
-    /// nothing sensible to do to the word "Tuesday". <paramref name="flags"/>, when supplied,
-    /// records what the spike CHANGED rather than the selection: a ground-truth column that marked
-    /// a selected word, or a <c>0</c> that came back <c>0</c>, would say "outlier" beside a value
-    /// nothing moved.
-    /// </remarks>
-    public static void ApplyAnomaly(IList<string> values, Anomaly spec, Sfc32 prng, bool[]? flags)
-    {
-        for (int i = 0; i < values.Count; i++)
-        {
-            bool selected = spec.Probability > 0 && prng.Next() < spec.Probability;
-            string? outlier = selected ? SpikeOf(values[i], spec.Factor) : null;
-            if (flags is not null && i < flags.Length)
-            {
-                flags[i] = outlier is not null;
-            }
-
-            if (outlier is not null)
-            {
-                values[i] = outlier;
-            }
-        }
     }
 
     /// <summary>A plain decimal: an optional minus, digits, an optional fraction.</summary>

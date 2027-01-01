@@ -41,6 +41,9 @@ pub struct Stream {
     /// of the column that names it. Anything only correct across a whole column has to refuse
     /// here rather than plan a quota over one row.
     pub one_row: bool,
+    /// This is the build of one cell off a generator of its own — one drawn again, one element of a
+    /// list: every draw of it comes from there, and none is keyed by the column.
+    pub alone: bool,
     /// Set while building a column that takes part in a uniq — a field of a compound
     /// `uniq="true"`, or a member of a `<uniq>` group. Its layouts are then dealt WHOLE-RUN
     /// ([`deck::deck_for_whole_run`]) over the positions being built instead of in windows: uniq
@@ -63,6 +66,7 @@ impl Stream {
             id: id.to_string(),
             rows: None,
             one_row: false,
+            alone: false,
             whole_run: false,
             lengths: None,
             held: None,
@@ -83,6 +87,7 @@ impl Stream {
             id: id.to_string(),
             rows: self.rows.clone(),
             one_row: self.one_row,
+            alone: self.alone,
             whole_run: self.whole_run,
             lengths: None,
             held: None,
@@ -98,6 +103,7 @@ impl Stream {
             id: id.to_string(),
             rows: Some(rows),
             one_row: false,
+            alone: false,
             whole_run: false,
             lengths: None,
             held: None,
@@ -113,6 +119,7 @@ impl Stream {
             id: id.to_string(),
             rows: Some(rows),
             one_row: self.one_row,
+            alone: self.alone,
             whole_run: self.whole_run,
             lengths: None,
             held: None,
@@ -122,7 +129,10 @@ impl Stream {
     /// A one-row build of `row` under `(seed, id)` — one element of a repeat, one row of a
     /// number's length group — with no column around it to inherit from.
     pub fn for_row(seed: &str, id: &str, row: usize) -> Self {
-        Self::with_rows(seed, id, vec![row]).for_one_row()
+        Self {
+            alone: true,
+            ..Self::with_rows(seed, id, vec![row]).for_one_row()
+        }
     }
 
     /// The same stream, building ONE row of its column — `row` — the way a per-row build or one
@@ -134,6 +144,7 @@ impl Stream {
             id: id.to_string(),
             rows: Some(vec![row]),
             one_row: true,
+            alone: true,
             whole_run: false,
             lengths: None,
             held: None,
@@ -193,32 +204,6 @@ const PER_ROW_TYPES: [&str; 7] = [
     "file",
     "advanced_regex",
 ];
-
-/// Types the streaming engine builds INLINE — it reads the row's position rather than deriving
-/// a value from the row — and whose `anomaly=`/`missing=` draws it therefore takes from
-/// dedicated `#anom` and `#miss` streams instead of from the generator's own.
-pub const INLINE_ANOMALY_TYPES: [&str; 5] =
-    ["text", "increment", "decrement", "timeseries", "pattern"];
-
-pub fn is_inline_anomaly(gen_type: &str) -> bool {
-    INLINE_ANOMALY_TYPES.contains(&gen_type)
-}
-
-/// Whether a build over `stream` takes its `anomaly=`/`missing=` draws off the column's `#anom`
-/// and `#miss` streams, keyed by the row, rather than off the PRNG it was handed.
-///
-/// The inline types always do. So does every column built WHOLE — a pack, a file, a share a pack
-/// body declares, a number's length groups, a walk in order — because the streaming engines lay
-/// those out and then apply both modifiers on the keyed streams, a row at a time. Drawn off the
-/// column's running PRNG instead, this engine blanked and spiked other rows than they did. Only a
-/// ONE-ROW build draws them off its own PRNG: that PRNG is the row's seekable stream, which is
-/// exactly what the streaming engines hand the same build.
-///
-/// An http column is the exception that is not laid out: the streaming engines resolve it a row
-/// at a time through the one-row build, so its modifiers follow that build's stream.
-pub fn keys_modifier_draws(gen_type: &str, stream: &Stream) -> bool {
-    is_inline_anomaly(gen_type) || (!stream.one_row && gen_type != "http")
-}
 
 /// Can this generator be built row by row?
 ///
@@ -365,16 +350,6 @@ pub fn exact_text_layout(
     Ok((0..count as u64)
         .map(|i| values.get(deck.category_at(i)).cloned().unwrap_or_default())
         .collect())
-}
-
-/// The uniform of row `i` on one of the column's own purpose streams (`#anom`, `#miss`).
-pub fn purpose_draw(stream: &Stream, purpose: &str, row: usize) -> f64 {
-    seekable::uniforms(
-        &stream.seed,
-        &format!("{}{}", stream.id, purpose),
-        row as i32,
-        1,
-    )[0]
 }
 
 /// The generator a single row draws from.

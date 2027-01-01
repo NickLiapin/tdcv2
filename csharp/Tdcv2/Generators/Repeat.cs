@@ -388,14 +388,16 @@ public static class Repeat
         return outp;
     }
 
-    /// <summary>Ask <paramref name="draw"/> for a value that is not already in <paramref name="seen"/>.</summary>
+    /// <summary>
+    /// Another value for an element that prints what the list <paramref name="texts"/> already holds;
+    /// <paramref name="values"/> of those are values, and the others were left blank.
+    /// </summary>
     /// <remarks>
     /// <para>
-    /// A drawn generator has no pool to draw down, so <c>distinct</c> is rejection sampling.
-    /// <paramref name="draw"/> receives the sub-stream suffix: empty for the first attempt (so a
-    /// config WITHOUT <c>distinct</c> reads the very same stream), then <c>r1</c>, <c>r2</c> and
-    /// so on. An element <c>missing=</c> blanked is not a value: it repeats freely, and is no answer
-    /// to a collision.
+    /// A drawn generator has no pool to draw down, so <c>distinct="true"</c> is rejection sampling.
+    /// <paramref name="redraw"/> is given the suffix of the sub-stream to draw on: <c>r1</c>,
+    /// <c>r2</c> and so on. Every engine finishes a list with the same function over the same stream
+    /// ids, so they land on the same values.
     /// </para>
     /// <para>
     /// Exhausting the tries throws rather than returning a duplicate or a short list.
@@ -403,38 +405,24 @@ public static class Repeat
     /// is the entire point of the attribute.
     /// </para>
     /// </remarks>
-    internal static string RedrawUntilFresh(
-        IReadOnlyList<string> seen, Gen gen, Func<string, string> draw) =>
-        RedrawUntilFreshAt(seen, gen, draw).Value;
-
-    /// <summary>The same loop, reporting WHICH sub-stream won.</summary>
-    /// <remarks>
-    /// The anomaly flag needs this. A flag is resolved by re-running the element's draw and
-    /// asking whether it spiked — and under <c>distinct</c> the value that survived may have come
-    /// from <c>r3</c> rather than the first attempt. Resolving the flag on the first attempt would
-    /// describe a value that was thrown away: the list would say <c>false</c> beside a number that
-    /// plainly spiked, which is worse than no flag at all.
-    /// </remarks>
-    internal static (string Value, string Suffix) RedrawUntilFreshAt(
-        IReadOnlyList<string> seen, Gen gen, Func<string, string> draw)
+    /// <returns>The value as it was drawn, and as it is printed.</returns>
+    internal static (string Raw, string Text) FreshElement(
+        IReadOnlyList<string> texts, int values, Gen gen,
+        Func<string, (string Raw, string Text)> redraw)
     {
-        Func<string, bool> missed = DistinctRepair.MissingTextOf(gen);
-        string first = draw("");
-        if (missed(first) || !seen.Contains(first))
-        {
-            return (first, "");
-        }
-
+        string raw = "";
         (DrawnCell? fresh, int attempt) = DistinctRepair.RedrawFresh(
-            seen.Contains, missed, DistinctMaxTries, n => new DrawnCell(draw($"r{n}"), null, null));
-        if (fresh is not { } drawn)
-        {
-            throw new ArgumentException(
-                $"repeat with distinct=\"true\" could not find {seen.Count(text => !missed(text)) + 1} "
+            texts.Contains, _ => false, DistinctMaxTries,
+            n =>
+            {
+                (raw, string text) = redraw($"r{n}");
+                return new DrawnCell(text, null, null);
+            });
+        return fresh is { } drawn
+            ? (raw, drawn.Value)
+            : throw new ArgumentException(
+                $"repeat with distinct=\"true\" could not find {values + 1} "
                     + $"different values for <gen type=\"{gen.Type}\"> after {attempt} tries — the "
                     + "generator does not produce that many");
-        }
-
-        return (drawn.Value, $"r{attempt}");
     }
 }

@@ -8,11 +8,16 @@ guess about what the reference does.
 from __future__ import annotations
 
 from collections.abc import Callable, Hashable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 
 from ..lib.text import trim
 from ..prng.prng import Sfc32
+
+#: What a value is TURNED INTO after it is drawn: spiked, blanked, re-spelled.
+_VALUE_MODIFIERS = frozenset(
+    {"anomaly", "anomaly_factor", "missing", "missing_as", "missing_when", "mask", "case"}
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,9 +29,21 @@ class Gen:
     #: What each element of the cell was dealt, when the cell is drawn again: the new draw keeps
     #: it. Absent in a config, where every generator deals for itself (``engine/held_elements.py``).
     held: Sequence[HeldElement] | None = None
+    #: See :meth:`bare`.
+    _bare: Gen | None = field(default=None, init=False, repr=False, compare=False)
 
     def attr(self, name: str, fallback: str = "") -> str:
         return self.attrs.get(name, fallback)
+
+    def bare(self) -> Gen:
+        """The same gen, its value left as it is drawn: nothing spikes, blanks or spells it. One
+        object for one gen: what a run keeps for a generator, such as the answers of an http column,
+        it keeps by the object."""
+        if self._bare is None:
+            attrs = {k: v for k, v in self.attrs.items() if k not in _VALUE_MODIFIERS}
+            object.__setattr__(self, "_bare", replace(self, attrs=attrs))
+        assert self._bare is not None
+        return self._bare
 
 
 class ElementWalk(Protocol):
@@ -38,6 +55,18 @@ class ElementWalk(Protocol):
     def path(self) -> Hashable:
         """The branches the element was dealt."""
         ...
+
+
+@dataclass(frozen=True, slots=True)
+class Fate:
+    """What ``anomaly=`` and ``missing=`` dealt to one value."""
+
+    spiked: bool
+    blank: bool
+    #: Did ``missing_when="_value > 5"`` pick the value? Noted where the condition asks about the
+    #: value itself: another one drawn in its place has to be answered the same, or the share would
+    #: be a share of other rows.
+    eligible: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,6 +92,8 @@ class HeldElement:
     #: place; ``None`` when the pack turns down whatever the share allows
     #: (``engine/pack_redraw.py``).
     body: Callable[[str], DrawnText | None] | None = None
+    #: Whether ``anomaly=`` spiked the element and ``missing=`` blanked it.
+    fate: Fate | None = None
 
 
 @dataclass(frozen=True, slots=True)

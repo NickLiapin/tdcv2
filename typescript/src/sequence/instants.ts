@@ -22,6 +22,11 @@ import type { CasePart, CellInstant, GenSpec, Sequence, SequenceSpec } from './t
  */
 export const NO_DATE = Number.NEGATIVE_INFINITY;
 
+/** Can a cell of this generator be a date: a drawn one, or a template that prints one? */
+export function printsDate(gen: GenSpec): boolean {
+  return gen.type === 'date' || gen.type === 'template';
+}
+
 /** `seq` with the instants of its rows beside it; `rows[i]` is the row `instants[i]` is for. */
 export function withInstants(
   seq: Sequence,

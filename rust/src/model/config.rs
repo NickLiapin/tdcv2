@@ -6,6 +6,7 @@
 //! behaviour.
 
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
 
 use crate::format::whitespace;
 use crate::parser::ast::Element;
@@ -19,14 +20,62 @@ use crate::parser::ast::Element;
 pub struct Gen {
     pub gen_type: String,
     pub attrs: BTreeMap<String, String>,
+    bare: Bare,
 }
+
+/// What a value is turned into after it is drawn: spiked, blanked, re-spelled.
+const VALUE_MODIFIERS: [&str; 7] = [
+    "anomaly",
+    "anomaly_factor",
+    "missing",
+    "missing_as",
+    "missing_when",
+    "mask",
+    "case",
+];
+
+/// The generator without its modifiers, once somebody has asked for it. It says nothing the
+/// attributes do not, so it takes no part in a comparison, and a copy works out its own.
+#[derive(Debug, Default)]
+struct Bare(OnceLock<Box<Gen>>);
+
+impl Clone for Bare {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+
+impl PartialEq for Bare {
+    fn eq(&self, _other: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for Bare {}
 
 impl Gen {
     pub fn new(gen_type: impl Into<String>, attrs: BTreeMap<String, String>) -> Self {
         Self {
             gen_type: gen_type.into(),
             attrs,
+            bare: Bare::default(),
         }
+    }
+
+    /// The same generator with nothing that spikes, blanks or re-spells what it drew.
+    ///
+    /// One object for as long as this one lives: an http column is known by the address of its
+    /// generator, and asked through two of them it would call the service twice.
+    pub fn bare(&self) -> &Self {
+        let modifies = |name: &str| VALUE_MODIFIERS.contains(&name);
+        if !self.attrs.keys().any(|name| modifies(name)) {
+            return self;
+        }
+        self.bare.0.get_or_init(|| {
+            let drawn = self.attrs.iter().filter(|(name, _)| !modifies(name));
+            let attrs = drawn.map(|(k, v)| (k.clone(), v.clone())).collect();
+            Box::new(Self::new(self.gen_type.clone(), attrs))
+        })
     }
 
     pub fn attr(&self, name: &str) -> Option<&str> {

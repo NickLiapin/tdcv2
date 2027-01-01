@@ -1,0 +1,7 @@
+---
+address: common.demo.outliers_and_blanks
+generator: tdc
+---
+<sequence name="Level"><gen type="number" value="1..4" anomaly="0.2" anomaly_factor="100" anomaly_flag="Out"/></sequence>
+<sequence name="Low"><gen type="number" value="1..9" missing="0.5" missing_as="?" missing_when="_value < 5"/></sequence>
+<data>${{Level}}/${{Out}}/${{Low}}</data>

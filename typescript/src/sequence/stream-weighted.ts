@@ -40,8 +40,8 @@ export function numberLengthChoicesOf(gen: GenSpec): readonly NumberLengthChoice
 }
 
 /**
- * What a value is TURNED INTO after it is drawn: spiked, blanked, re-spelled. A length
- * group's column applies these once, over the column, on the keyed `#anom`/`#miss` streams.
+ * What a value is TURNED INTO after it is drawn: spiked, blanked, re-spelled. A column does it
+ * once, over the values it holds (`modifiers.ts`).
  */
 const VALUE_MODIFIERS: ReadonlySet<string> = new Set([
   'anomaly',
@@ -53,23 +53,20 @@ const VALUE_MODIFIERS: ReadonlySet<string> = new Set([
   'case',
 ]);
 
-/**
- * The same gen pinned to ONE length group, with `percent` dropped so the
- * per-row builder cannot re-run the split it has already lost the context for.
- *
- * The modifiers are dropped too. The column applies them to the digits this build returns,
- * and a build that applied them as well blanked and spiked twice: the streaming engines did,
- * off two different streams, while the in-memory engine did it once off the row's own.
- */
-export function pinLength(gen: GenSpec, group: NumberLengthChoice): GenSpec {
-  return withoutModifiers(withLength(gen, group));
-}
+const bareGens = new WeakMap<GenSpec, GenSpec>();
 
-/** The same gen, its value left as it is drawn. */
+/**
+ * The same gen, its value left as it is drawn. One object for one gen: what a run keeps for a
+ * generator, such as the answers of an http column, it keeps by the object.
+ */
 export function withoutModifiers(gen: GenSpec): GenSpec {
+  const known = bareGens.get(gen);
+  if (known) return known;
   const attrs: Record<string, string> = {};
   for (const [k, v] of Object.entries(gen.attrs)) if (!VALUE_MODIFIERS.has(k)) attrs[k] = v;
-  return { ...gen, attrs };
+  const bare = { ...gen, attrs };
+  bareGens.set(gen, bare);
+  return bare;
 }
 
 /** The same gen, which leaves no cell blank. */
@@ -78,7 +75,7 @@ export function withoutMissing(gen: GenSpec): GenSpec {
   return { ...gen, attrs };
 }
 
-/** The gen held to ONE length group, modifiers and all: an element of a list takes its own. */
+/** The gen held to ONE length group, without the `percent=` that shared the groups out. */
 export function withLength(gen: GenSpec, group: NumberLengthChoice): GenSpec {
   const attrs: Record<string, string> = {};
   for (const [k, v] of Object.entries(gen.attrs)) {

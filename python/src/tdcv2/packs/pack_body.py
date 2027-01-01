@@ -219,7 +219,7 @@ def _read_single(env) -> PackBody:
         inject=interpolate.DEFAULT_INJECT,
         validate=None,
         draws=(),
-        declares_share=weighted or _declared(gen.attrs.get("percent")),
+        declares_share=weighted or _shares_its_values(gen),
         weighted_choice=weighted,
     )
 
@@ -227,13 +227,20 @@ def _read_single(env) -> PackBody:
 def declares_a_share(spec: SequenceSpec) -> bool:
     """Does this sequence of a body declare a share itself, wherever in it the share is written?"""
     return any(
-        _has_weighted_choice(gen) or _declared(gen.attrs.get("percent"))
-        for gen in body_walk.gens_of(spec)
+        _has_weighted_choice(gen) or _shares_its_values(gen) for gen in body_walk.gens_of(spec)
     ) or any(_declared(mix.percent) for mix in body_walk.mixes_of(spec))
 
 
-def _declared(percent: str | None) -> bool:
-    return bool(percent and trim(percent))
+#: The attributes of a generator that are a share of its values.
+_SHARES = ("percent", "missing", "anomaly")
+
+
+def _shares_its_values(gen: Gen) -> bool:
+    return any(_declared(gen.attrs.get(name)) for name in _SHARES)
+
+
+def _declared(share: str | None) -> bool:
+    return bool(share and trim(share))
 
 
 def _has_weighted_choice(gen: Gen) -> bool:

@@ -131,6 +131,9 @@ export function specDeclaresShare(spec: SequenceSpec): boolean {
 const hasWeightedChoice = (gen: GenSpec): boolean =>
   gen.type === 'advanced_regex' && advancedRegexHasWeightedChoice(gen.attrs['value'] ?? '');
 
+/** The attributes of a generator that are a share of its values. */
+const SHARES = ['percent', 'missing', 'anomaly'] as const;
+
 /** What a body says about shares, wherever in it a `<gen>` or a `<mix>` is written. */
 function sharesOf(
   gens: readonly GenSpec[],
@@ -140,7 +143,7 @@ function sharesOf(
   return {
     declaresShare:
       weightedChoice ||
-      gens.some((g) => isDeclared(g.attrs['percent'])) ||
+      gens.some(({ attrs }) => SHARES.some((name) => isDeclared(attrs[name]))) ||
       mixPercents.some(isDeclared),
     weightedChoice,
   };

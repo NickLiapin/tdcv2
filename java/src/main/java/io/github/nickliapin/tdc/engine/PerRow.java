@@ -40,39 +40,7 @@ final class PerRow {
   static final Set<String> PER_ROW_TYPES =
       Set.of("number", "regex", "symbol", "date", "template", "file", "advanced_regex");
 
-  /**
-   * Types the streaming engine builds INLINE — it reads the row's position rather than deriving a
-   * value from the row — and whose {@code anomaly=}/{@code missing=} draws it therefore takes from
-   * dedicated {@code #anom} and {@code #miss} streams instead of from the generator's own.
-   */
-  static final Set<String> INLINE_ANOMALY_TYPES =
-      Set.of("text", "increment", "decrement", "timeseries", "pattern");
-
   private PerRow() {}
-
-  /**
-   * Whether a build takes its {@code anomaly=}/{@code missing=} draws off the column's {@code
-   * #anom} and {@code #miss} streams, keyed by the row, rather than off the PRNG it was handed.
-   *
-   * <p>The inline types always do. So does every column built WHOLE — a pack, a file, a share
-   * declared inside a pack body, a number's length groups, a walk in order — because the streaming
-   * engines lay those out and then apply both modifiers on the keyed streams, a row at a time.
-   * Drawn off the running PRNG here instead, one seed blanked and spiked different rows depending
-   * on the engine. Only a one-row build draws them off its own PRNG: that PRNG is the row's
-   * seekable stream, which is exactly what the streaming engines hand the same build.
-   *
-   * <p>An http column is the exception that is not laid out: the streaming engines resolve it a
-   * row at a time through the one-row build, so its modifiers follow that build's stream.
-   */
-  static boolean keysModifierDraws(Config.Gen gen, Stream stream) {
-    if (stream == null || stream.seed() == null || stream.id() == null) {
-      return false;
-    }
-    if (INLINE_ANOMALY_TYPES.contains(gen.type())) {
-      return true;
-    }
-    return !stream.oneRow() && !"http".equals(gen.type());
-  }
 
   /**
    * What every stream of one sequence shares: the seed, and how the build it belongs to lays values
@@ -82,11 +50,18 @@ final class PerRow {
    * @param oneRow the build is ONE ROW of a bigger one: the body of a pack generator, asked for a
    *     single row of the column that names it
    * @param joint the decks dealt together, by the stream each belongs to ({@link DistinctShares})
+   * @param eligible which values of a column {@code missing_when="_value > 5"} picked, by stream
+   *     and place in the column: noted by the build, read when a cell is drawn again
    */
-  record Keys(String seed, boolean wholeRun, boolean oneRow, Map<String, Deck> joint) {
+  record Keys(
+      String seed,
+      boolean wholeRun,
+      boolean oneRow,
+      Map<String, Deck> joint,
+      Map<String, List<Boolean>> eligible) {
 
     Stream stream(String id, List<Integer> rows) {
-      return new Stream(seed, id, rows, oneRow, null, wholeRun, null, null, joint);
+      return new Stream(seed, id, rows, oneRow, null, wholeRun, null, null, joint, eligible);
     }
   }
 
@@ -110,7 +85,8 @@ final class PerRow {
    * share the lengths of the whole column. Null otherwise, and no other build inherits them.
    *
    * <p>{@code joint} are the decks a {@code <distinct>} dealt together, by stream: a layout on one
-   * of those streams is dealt from the deck here.
+   * of those streams is dealt from the deck here. {@code eligible} is {@link Keys#eligible}, null
+   * where nothing reads it.
    */
   record Stream(
       String seed,
@@ -121,11 +97,12 @@ final class PerRow {
       boolean wholeRun,
       String column,
       Repeat.Deal lengths,
-      Map<String, Deck> joint) {
+      Map<String, Deck> joint,
+      Map<String, List<Boolean>> eligible) {
 
     /** What this stream shares with the others of its sequence. */
     Keys keys() {
-      return new Keys(seed, wholeRun, oneRow, joint);
+      return new Keys(seed, wholeRun, oneRow, joint, eligible);
     }
 
     private Stream(
@@ -136,7 +113,7 @@ final class PerRow {
         Function<String, IntFunction<Long>> instants,
         boolean wholeRun,
         String column) {
-      this(seed, id, rows, oneRow, instants, wholeRun, column, null, Map.of());
+      this(seed, id, rows, oneRow, instants, wholeRun, column, null, Map.of(), null);
     }
 
     /** A stream over a whole column — the ordinary case. */
@@ -172,7 +149,7 @@ final class PerRow {
      * are drawn on, {@code dealt} what the whole column dealt them of its lengths.
      */
     Stream ofAddress(String other, List<Integer> rowsAt, Repeat.Deal dealt) {
-      return new Stream(seed, other, rowsAt, oneRow, instants, wholeRun, column, dealt, joint);
+      return new Stream(seed, other, rowsAt, oneRow, instants, wholeRun, column, dealt, joint, eligible);
     }
 
     /** What a pack body is seeded from and a message names: the column this build is for. */
@@ -182,7 +159,7 @@ final class PerRow {
 
     /** The same stream under a different name, keeping the row list. */
     Stream named(String other) {
-      return new Stream(seed, other, rows, oneRow, instants, wholeRun, column, null, joint);
+      return new Stream(seed, other, rows, oneRow, instants, wholeRun, column, null, joint, eligible);
     }
 
     /** Part {@code p} of a {@code <case>}: a stream of its own, where the case has a name. */
@@ -195,7 +172,7 @@ final class PerRow {
      * <switch>} branch, an {@code if=} branch.
      */
     Stream over(String other, List<Integer> rowsAt) {
-      return new Stream(seed, other, rowsAt, oneRow, instants, wholeRun, column, null, joint);
+      return new Stream(seed, other, rowsAt, oneRow, instants, wholeRun, column, null, joint, eligible);
     }
 
     /**
@@ -203,7 +180,7 @@ final class PerRow {
      * a single row of the column that names it.
      */
     Stream forOneRow() {
-      return new Stream(seed, id, rows, true, instants, wholeRun, column, null, joint);
+      return new Stream(seed, id, rows, true, instants, wholeRun, column, null, joint, eligible);
     }
 
     /**
@@ -211,7 +188,20 @@ final class PerRow {
      * from — what a date offset inside a {@code <case>} or an {@code if=} branch reads.
      */
     Stream withInstants(Function<String, IntFunction<Long>> kept) {
-      return new Stream(seed, id, rows, oneRow, kept, wholeRun, column, null, joint);
+      return new Stream(seed, id, rows, oneRow, kept, wholeRun, column, null, joint, eligible);
+    }
+
+    /**
+     * Where a column notes which of its values the condition of its {@code missing_when=} picked;
+     * null when no redraw reads it.
+     */
+    List<Boolean> noteEligible() {
+      if (eligible == null || id == null || oneRow) {
+        return null;
+      }
+      List<Boolean> noted = new ArrayList<>();
+      eligible.put(id, noted);
+      return noted;
     }
 
     /**
@@ -365,11 +355,6 @@ final class PerRow {
       out.add(v < values.size() ? values.get(v) : "");
     }
     return out;
-  }
-
-  /** The uniform of {@code row} on one of the column's own purpose streams ({@code #anom}, {@code #miss}). */
-  static double purposeDraw(Stream stream, String purpose, int row) {
-    return Seekable.uniforms(stream.seed(), stream.id() + purpose, row, 1)[0];
   }
 
   /** The generator a single row draws from. */

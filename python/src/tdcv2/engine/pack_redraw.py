@@ -9,8 +9,8 @@ streaming engines answers a row at a time, so a redraw costs one row in either e
 
 Two kinds of the body's sequences stand firm. One that decides which rows another stands on — an
 ``if=``, the subject of a ``<switch>``, a ``parent=`` — for a row that moved to another branch would
-take a card its deck did not give it. And one with a flag column beside it, for the flag says
-whether THIS draw was an anomaly.
+take a card its deck did not give it. And one whose value decides by itself whether it goes missing,
+for another value may be answered otherwise.
 
 The port of the reference's ``pack-redraw.ts``.
 """
@@ -28,13 +28,15 @@ from ..generators import repeat as repeat_gen
 from ..lib.text import trim
 from ..model.config import DrawnText, Gen, Item, SequenceSpec
 from ..packs import body_walk
+from ..sequence.bound_columns import reads_own_value
 from ..sequence.composed import uniq_needs_column
 from ..sequence.distinct_repair import DEALT, DRAWN, FIXED, missing_text_of
 from . import body_reads, distinct_shares, pack_generator, per_row, stream_refusals
+from .stream_modifiers import FinishedColumn, printing
 
 if TYPE_CHECKING:
     from .memory import _Run
-    from .stream import Built, StreamEngine
+    from .stream import StreamEngine
 
 #: Attempts a body with a ``<valid>`` is given for one redraw before its shares are dealt again too.
 _VALID_ATTEMPTS = 50
@@ -109,6 +111,9 @@ def loosest_in_body(gen: Gen, run: _Run) -> int:
         if spec in firm:
             continue
         for one in body_walk.gens_of(spec):
+            # A value that decides by itself whether it goes missing stands as it was drawn.
+            if reads_own_value(one.attrs.get("missing_when")):
+                continue
             # A pack in the body that keeps a share of its own is as loose as what is loose in it.
             own = loosest_in_body if lays_out_body(one, run) else looseness_of
             loosest = max(loosest, own(one, run))
@@ -118,7 +123,7 @@ def loosest_in_body(gen: Gen, run: _Run) -> int:
 def looseness_of(gen: Gen, run: _Run) -> int:
     """How loose a generator of a body is; ``FIXED`` for one that the body's own builder looks
     into."""
-    if has_flag(gen) or lays_out_body(gen, run):
+    if lays_out_body(gen, run):
         return FIXED
     if date_offset.is_offset(gen):
         return offset_looseness(gen)
@@ -259,33 +264,29 @@ def _body_cell(body: PackBody, run: _Run, stream_id: str, stream: str) -> Callab
     return at
 
 
-def redrawn_gen(
-    gen: Gen, was: Built, looseness: int, again: DrawnAgain
-) -> Callable[[int], Gen | None]:
-    """What draws the cell of a row again in a column of a body, or ``None`` for a cell that stays.
-    ``was`` is the column as it was drawn first. No cell becomes blank, and one that is stays so
-    while the cell of the pack has anything else to draw."""
+def blanks_last(
+    gen: Gen, was: FinishedColumn, again: DrawnAgain, redrawn: Callable[[Gen], FinishedColumn]
+) -> FinishedColumn:
+    """A column of a body with ``missing=``, its values drawn again. No cell becomes blank, and one
+    that is stays so while the cell of the pack has anything else to draw.
+
+    ``was`` is the column as it was drawn first, and ``redrawn`` finishes the values drawn again
+    with the modifiers of the generator it is given."""
+    drawn = redrawn(gen)
+    # The blanks of a list belong to its elements, and stay where they were dealt.
+    if repeat_gen.parse(gen.attrs) is not None:
+        return drawn
     missed = missing_text_of([gen])
-    # The blanks of a list belong to its elements, and those are drawn again with it.
-    repeats = repeat_gen.parse(gen.attrs) is not None
-    filled = gen if repeats else replace(gen, attrs=imperfections.without_missing(gen.attrs))
+    filled = redrawn(replace(gen, attrs=imperfections.without_missing(gen.attrs)))
 
-    def drawn_at(row: int) -> Gen | None:
+    def chosen_at(row: int) -> FinishedColumn:
         text = was.column(row)
-        if text is None:
-            return None
-        blank = missed(text)
+        if text is None or not missed(text):
+            return drawn
         # Left blank by a condition, it is blank whatever is drawn.
-        if blank and "missing_when" in gen.attrs:
-            return None
-        own = DEALT if blank else looseness
-        again.met(own)
-        if own < again.least:
-            return None
-        return distinct_shares.keeping_pick(
-            filled,
-            None if was.pick_at is None else was.pick_at(row),
-            None if was.held_at is None else was.held_at(row),
-        )
+        if "missing_when" in gen.attrs:
+            return was
+        again.met(DEALT)
+        return was if again.least > DEALT else filled
 
-    return drawn_at
+    return printing(drawn, chosen_at)

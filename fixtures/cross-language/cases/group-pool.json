@@ -37,10 +37,10 @@
       "expected": [
         "[] [] 0 false []",
         "[] [] 0 false []",
-        "[] [] 0 false []",
+        "[Mon] [Dr Jxxvi] 1 true [Dr Jxxvi]",
         "[Tue] [Dr Mhpdn] 1 true [Dr Mhpdn]",
-        "[] [] 0 false []",
-        "[] [] 0 false []",
+        "[Mon] [Dr Jxxvi] 1 true [Dr Jxxvi]",
+        "[Tue] [Dr Mhpdn] 1 true [Dr Mhpdn]",
         "[Mon] [Dr Jxxvi] 1 true [Dr Jxxvi]",
         "[] [] 0 false []"
       ]

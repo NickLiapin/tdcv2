@@ -542,10 +542,10 @@
       "expected": [
         "b 3 - | y - one | x is x new",
         "a 2 - | x,y,y - many | y - new",
-        "a 90 spiked | x,x - many | y - -",
+        "a 9 - | x,x - many | y - -",
         "b 6 - | y,x,y - many | x is x new",
-        "a 1 - | y - one | y - new",
-        "a 1 - | y,y - many | y - -"
+        "a 10 spiked | y - one | y - new",
+        "a 10 spiked | y,y - many | y - -"
       ]
     }
   ]

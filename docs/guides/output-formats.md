@@ -301,8 +301,8 @@ JSONDecodeError: Expecting value: line 1 column 20
 
 (In CSV that same emptiness is correct — an empty cell means "no value". Formats differ.)
 
-**Tool.** Write the literal word `null` as one branch of a [`<mix>`](../reference/tags.md#top),
-which also makes the share **exact**: every 10 rows hold exactly 2 nulls, so on 50,000
+**Tool.** Write the literal word `null` as one branch of a [`<mix>`](../reference/tags.md#top).
+Its share is **exact**, as every share is: every 10 rows hold exactly 2 nulls, so on 50,000
 rows you get precisely 10,000, not "about 20%":
 
 ```xml

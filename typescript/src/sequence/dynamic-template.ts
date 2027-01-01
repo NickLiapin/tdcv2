@@ -26,11 +26,14 @@ import { isDynamicTemplateValue } from '../validator/known.js';
 
 import type { SequenceBuildOptions } from './build.js';
 import type { SequenceBuildContext } from './context.js';
+import type { RawList } from './modifiers.js';
+import type { ColumnRun } from './pack-redraw.js';
 import { absoluteRow, keyedDraws } from './per-row.js';
 import { parseRepeat, repeatDeal, type RepeatDeal, type RepeatSpec } from './repeat.js';
 import { countedPartition, type Domain, type Partition } from './stream-domain.js';
 import { lazy } from './stream-lazy.js';
-import { type CellInstant, type GenSpec, type Sequence, sequenceValueAt } from './types.js';
+import type { RawColumn } from './stream-modifiers.js';
+import { type CellInstant, type GenSpec, sequenceValueAt } from './types.js';
 
 /** A `<gen type="template">` whose address a column completes. */
 export function isDynamicTemplateGen(gen: GenSpec): boolean {
@@ -105,10 +108,35 @@ function streamOf(column: string, firstRow: number): string {
   return `${column}#at${String(firstRow)}`;
 }
 
-/** What a build leaves beside the values: the label and the date of each. */
-interface Beside {
-  readonly flags?: string[] | undefined;
-  readonly instants?: CellInstant[] | undefined;
+/** The rows of one address, as a column of their own. */
+interface AddressRows {
+  readonly ctx: SequenceBuildContext;
+  readonly count: number;
+}
+
+/** The column in memory split by address: each with its gen, its rows, and their places in it. */
+function byAddress(
+  gen: GenSpec,
+  count: number,
+  locale: string,
+  ctx: SequenceBuildContext,
+): { readonly one: GenSpec; readonly over: AddressRows; readonly places: readonly number[] }[] {
+  const addresses = new Addresses(gen, locale, ctx);
+  const positions: number[][] = [];
+  for (let i = 0; i < count; i++) {
+    (positions[addresses.at(absoluteRow(ctx, i))] ??= []).push(i);
+  }
+  const lengths = lengthsOf(gen, count, ctx);
+  return positions.map((places, part) => {
+    const rows = places.map((i) => absoluteRow(ctx, i));
+    const own: SequenceBuildContext = {
+      ...ctx,
+      streamId: ctx.streamId === undefined ? undefined : streamOf(ctx.streamId, rows[0] ?? 0),
+      rows,
+      lengths: lengths && lengthsAt(places, lengths),
+    };
+    return { one: addresses.genOf(part), over: { ctx: own, count: places.length }, places };
+  });
 }
 
 /** The column in memory: the rows are in hand, so each address gets its own. */
@@ -117,36 +145,37 @@ export function buildDynamicTemplate(
   count: number,
   locale: string,
   ctx: SequenceBuildContext,
-  beside: Beside,
-  buildPart: (gen: GenSpec, count: number, ctx: SequenceBuildContext, beside: Beside) => string[],
+  instantsOut: CellInstant[] | undefined,
+  buildPart: (gen: GenSpec, over: AddressRows, instantsOut?: CellInstant[]) => string[],
 ): string[] {
-  const addresses = new Addresses(gen, locale, ctx);
-  const positions: number[][] = [];
-  for (let i = 0; i < count; i++) {
-    (positions[addresses.at(absoluteRow(ctx, i))] ??= []).push(i);
-  }
-  const lengths = lengthsOf(gen, count, ctx);
   const out = new Array<string>(count).fill('');
-  positions.forEach((own, part) => {
-    const rows = own.map((i) => absoluteRow(ctx, i));
-    const over: SequenceBuildContext = {
-      ...ctx,
-      streamId: ctx.streamId === undefined ? undefined : streamOf(ctx.streamId, rows[0] ?? 0),
-      rows,
-      lengths: lengths && lengthsAt(own, lengths),
-    };
-    const parts: Beside = {
-      flags: beside.flags && [],
-      instants: beside.instants && [],
-    };
-    const values = buildPart(addresses.genOf(part), own.length, over, parts);
-    own.forEach((i, k) => {
+  for (const { one, over, places } of byAddress(gen, count, locale, ctx)) {
+    const dates: CellInstant[] | undefined = instantsOut && [];
+    const values = buildPart(one, over, dates);
+    places.forEach((i, k) => {
       out[i] = values[k] ?? '';
-      if (beside.flags) beside.flags[i] = parts.flags?.[k] ?? 'false';
-      if (beside.instants) beside.instants[i] = parts.instants?.[k];
+      if (instantsOut) instantsOut[i] = dates?.[k];
     });
-  });
+  }
   return out;
+}
+
+/** The same with `repeat=`: the lists of the column, asked for one after another. */
+export function dynamicTemplateLists(
+  gen: GenSpec,
+  count: number,
+  locale: string,
+  ctx: SequenceBuildContext,
+  listsOfPart: (gen: GenSpec, over: AddressRows) => (position: number) => RawList,
+): (position: number) => RawList {
+  const lists = new Array<() => RawList>(count);
+  for (const { one, over, places } of byAddress(gen, count, locale, ctx)) {
+    const listAt = listsOfPart(one, over);
+    places.forEach((i, k) => {
+      lists[i] = () => listAt(k);
+    });
+  }
+  return (position) => lists[position]?.() ?? { raws: [] };
 }
 
 /** The lengths of the whole column; undefined without `repeat=`, and for a row drawn on its own. */
@@ -168,21 +197,13 @@ function lengthsAt(positions: readonly number[], lengths: RepeatDeal): RepeatDea
   return { keepAt, at: (k) => ({ keep: keepAt(k), start: starts[k] ?? 0 }) };
 }
 
-interface Built {
-  readonly sequence: Sequence;
-  readonly flag?: { readonly name: string; readonly sequence: Sequence } | undefined;
-}
-
 /** The column for the streaming engines. An address is built when the first row that reads it is. */
 export function streamDynamicTemplate(
-  streamId: string,
   gen: GenSpec,
   domain: Domain,
-  seed: string,
-  locale: string,
-  options: SequenceBuildOptions,
-  buildPart: (streamId: string, gen: GenSpec, domain: Domain) => Built,
-): { sequence: Sequence; flag?: { name: string; sequence: Sequence } } {
+  { streamId, seed, locale, options }: ColumnRun,
+  buildPart: (streamId: string, gen: GenSpec, domain: Domain) => RawColumn,
+): RawColumn {
   const addresses = new Addresses(gen, locale, options);
   const repeat = parseRepeat(gen.attrs);
   const addressAt = (i: number): number => (domain.has(i) ? addresses.at(i) : -1);
@@ -206,8 +227,8 @@ export function streamDynamicTemplate(
       meetNext();
     }
   };
-  const parts: Built[] = [];
-  const builtAt = (i: number): Built | undefined => {
+  const parts: RawColumn[] = [];
+  const builtAt = (i: number): RawColumn | undefined => {
     if (i === next) meetNext();
     const part = rows.partAt(i);
     if (part < 0) return undefined;
@@ -217,20 +238,12 @@ export function streamDynamicTemplate(
       rows.domain(part),
     ));
   };
-  const sequence: Sequence = {
-    ...lazy(streamId, (i) => {
-      const built = builtAt(i);
-      return built && sequenceValueAt(built.sequence, i);
-    }),
-    instantAt: (i) => builtAt(i)?.sequence.instantAt?.(i),
-  };
-  const name = (gen.attrs['anomaly_flag'] ?? '').trim();
-  if (name === '') return { sequence };
-  const flagAt = (i: number): string | undefined => {
-    const built = builtAt(i);
-    return built && (built.flag ? sequenceValueAt(built.flag.sequence, i) : 'false');
-  };
-  return { sequence, flag: { name, sequence: lazy(name, flagAt) } };
+  if (repeat) return { listAt: (i) => builtAt(i)?.listAt?.(i) };
+  const sequence = lazy(streamId, (i) => {
+    const built = builtAt(i)?.sequence;
+    return built && sequenceValueAt(built, i);
+  });
+  return { sequence: { ...sequence, instantAt: (i) => builtAt(i)?.sequence?.instantAt?.(i) } };
 }
 
 /**

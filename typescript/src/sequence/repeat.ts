@@ -323,21 +323,6 @@ export function joinRepeatRow(
   return joinParts(out, spec);
 }
 
-/**
- * The last step every repeat list goes through: accumulate, then join.
- *
- * One function rather than two copies because there are exactly two places a
- * list becomes a cell — here for the streaming engines and inside
- * {@link buildRepeatedValues} for the in-memory one — and a running total that
- * appeared on one engine and not the other is the failure this shape prevents.
- */
-export function joinPartsOpt(
-  parts: readonly string[] | undefined,
-  spec: RepeatSpec,
-): string | undefined {
-  return parts === undefined ? undefined : joinParts(parts, spec);
-}
-
 export function joinParts(parts: readonly string[], spec: RepeatSpec): string {
   const running = spec.accumulate ? accumulateParts(parts, spec.accumulate) : parts;
   return running.join(spec.separator);

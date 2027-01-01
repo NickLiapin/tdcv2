@@ -192,6 +192,10 @@ class ParentCapable:
         #: printed cell is a question about the list.
         self.plain = plain and over.full
 
+    def reworded(self) -> ParentCapable:
+        """The same column, when what it prints is not always what it was dealt."""
+        return ParentCapable(self._deck_at, self._over, self.values, False)
+
     def split(self, part_of: Callable[[str], int], parts: int) -> Partition:
         """The column's rows by the value dealt: ``part_of`` puts a value into a part, -1 for
         none."""

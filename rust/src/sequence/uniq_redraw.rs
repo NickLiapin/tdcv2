@@ -21,7 +21,7 @@ use std::collections::{HashMap, HashSet};
 use super::distinct_repair::{ATTEMPTS, FUSE};
 use super::settled_cells::Drawn;
 use super::uniq_blocks::{record_key, UniqBlocks};
-use crate::engine::held_elements::HeldKey;
+use crate::engine::held_elements::HeldKeys;
 use crate::engine::EngineResult;
 
 /// One part of what a cell keeps when it is drawn again.
@@ -29,7 +29,7 @@ use crate::engine::EngineResult;
 pub enum KeptPart {
     Text(String),
     /// The case or the length it was dealt, and what each of its elements was.
-    Dealt(Option<usize>, Option<Vec<HeldKey>>),
+    Dealt(Option<usize>, Option<HeldKeys>),
 }
 
 /// What a cell keeps when it is drawn again: cells alike in it have the same choice.

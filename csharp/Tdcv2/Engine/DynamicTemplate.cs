@@ -237,7 +237,7 @@ internal static class DynamicTemplate
     /// <param name="addresses">The addresses it comes to.</param>
     /// <param name="dealt">The column of this name when it is dealt from a list.</param>
     /// <param name="buildPart">Builds the rows of one address, given the stream they are drawn on.</param>
-    internal static StreamEngine.Built Streamed(
+    internal static RawColumn Streamed(
         string streamId,
         Gen gen,
         Domain domain,
@@ -245,31 +245,21 @@ internal static class DynamicTemplate
         int count,
         Addresses addresses,
         Func<string, ParentCapable?> dealt,
-        Func<string, Gen, Domain, StreamEngine.Built> buildPart)
+        Func<string, Gen, Domain, RawColumn> buildPart)
     {
         int AddressAt(int row) => domain.Has(row) ? addresses.At(row) : -1;
-        Partition rows = Repeat.Parse(gen.Attrs) is { } repeat
+        Repeat.Spec? lists = Repeat.Parse(gen.Attrs);
+        Partition rows = lists is { } repeat
             ? ElementsByAddress(
                 AddressAt, domain, repeat, Repeat.DealOf(repeat, seed, streamId), count)
             : DealtRows(addresses, domain, dealt)
                 ?? Partition.Counted(AddressAt, 1, count, domain.WholeRun);
         var parts = new PartsMet(streamId, addresses, rows, buildPart);
-        string? flagName = gen.Attr("anomaly_flag")?.Trimmed();
-        if (string.IsNullOrEmpty(flagName))
-        {
-            flagName = null;
-        }
-
-        return new StreamEngine.Built(
-            row => parts.At(row)?.Column(row),
-            null,
-            flagName,
-            flagName is null
-                ? null
-                : row => parts.At(row) is { } part
-                    ? (part.Flag is null ? "false" : part.Flag(row))
-                    : null,
-            Dates: row => parts.At(row)?.Dates?.Invoke(row));
+        return lists is not null
+            ? RawColumn.OfLists(row => parts.At(row)?.ListAt!(row))
+            : new RawColumn(
+                row => parts.At(row)?.Column!(row),
+                Dates: row => parts.At(row)?.Dates?.Invoke(row));
     }
 
     /// <summary>The columns of the addresses met so far, each built once.</summary>
@@ -278,8 +268,8 @@ internal static class DynamicTemplate
         private readonly string _streamId;
         private readonly Addresses _addresses;
         private readonly Partition _rows;
-        private readonly Func<string, Gen, Domain, StreamEngine.Built> _buildPart;
-        private readonly Dictionary<int, StreamEngine.Built> _built = new();
+        private readonly Func<string, Gen, Domain, RawColumn> _buildPart;
+        private readonly Dictionary<int, RawColumn> _built = new();
 
         /// <summary>
         /// The first row of each address. A run read from its top meets every row once, in order; a
@@ -291,7 +281,7 @@ internal static class DynamicTemplate
 
         internal PartsMet(
             string streamId, Addresses addresses, Partition rows,
-            Func<string, Gen, Domain, StreamEngine.Built> buildPart)
+            Func<string, Gen, Domain, RawColumn> buildPart)
         {
             _streamId = streamId;
             _addresses = addresses;
@@ -300,7 +290,7 @@ internal static class DynamicTemplate
         }
 
         /// <summary>The column a row is read from, or null for a row outside the domain.</summary>
-        internal StreamEngine.Built? At(int row)
+        internal RawColumn? At(int row)
         {
             lock (_built)
             {
@@ -315,7 +305,7 @@ internal static class DynamicTemplate
                     return null;
                 }
 
-                if (!_built.TryGetValue(part, out StreamEngine.Built? found))
+                if (!_built.TryGetValue(part, out RawColumn? found))
                 {
                     found = _buildPart(
                         StreamOf(_streamId, FirstRowOf(part)), _addresses.GenOf(part),

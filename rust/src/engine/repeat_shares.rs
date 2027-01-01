@@ -9,7 +9,7 @@
 //!
 //! * the length groups of a number, `length="2,3" percent="70,30"`;
 //! * a weighted choice in an advanced_regex, `(?%{70:RU;30:US})`;
-//! * a share kept inside a pack's own body (`repeat_keyed::build_body`).
+//! * a share kept inside a pack's own body (`repeat_keyed::Lists::Body`).
 //!
 //! What an element DRAWS — the digits, the characters of a class — still comes off its own `#e{k}`
 //! stream; only the share moves to the slot. Under `distinct="true"` a pack's body stays with the
@@ -17,7 +17,7 @@
 
 use std::rc::Rc;
 
-use super::held_elements::{Held, HeldElement};
+use super::held_elements::HeldElement;
 use super::EngineResult;
 use crate::distribution::deck::{self, Deck};
 use crate::generators::advanced_regex::{self, ChoiceDecks, Node, Walked};
@@ -56,7 +56,7 @@ impl LengthGroups {
     }
 
     /// The elements of a list that takes `keep` slots from `start` on.
-    pub fn held(&self, start: u64, keep: usize) -> Held {
+    pub fn held(&self, start: u64, keep: usize) -> Rc<[HeldElement]> {
         let slots = start..start + keep as u64;
         slots
             .map(|slot| HeldElement::Number(self.at(slot).clone()))
@@ -90,20 +90,9 @@ impl ElementWalks {
         Ok(Some(Self { root, decks }))
     }
 
-    /// The next element down the column, dealt its branches.
+    /// The next element down the column, dealt its branches. Drawn again, it keeps them
+    /// ([`Walked::again`]).
     pub fn first(&mut self, prng: &mut Sfc32) -> Walked {
         advanced_regex::walk(&self.root, &mut self.decks, prng)
-    }
-
-    /// One element from the draws of `prng`. `first` holds what the element wrote the first time,
-    /// empty before that.
-    ///
-    /// Asked a second time — `distinct="true"` turned the value down — the element keeps the
-    /// branches it was dealt ([`Walked::again`]), as in a `uniq="true"` column.
-    pub fn write(&mut self, first: &mut Option<Walked>, prng: &mut Sfc32) -> String {
-        match first {
-            None => first.insert(self.first(prng)).text.clone(),
-            Some(first) => first.again(prng),
-        }
     }
 }

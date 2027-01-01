@@ -9,6 +9,8 @@
  * `repeat`, plain and generator packs, `switch`, `parent=`, formulas, distributions reading a
  * sibling — and runs each on engines 1, 2 and 3, with an `<assert>` beside every lookup.
  *
+ * Every other config has blanks and outliers dealt to its generators as well.
+ *
  * Engines that produce output must produce the same output. A `<uniq>` may arrange its columns
  * differently on the in-memory engine and on the disk engines, both correctly, so a config with
  * one is compared column by column, as multisets, instead of line by line. An engine that stops
@@ -494,6 +496,60 @@ function build(index: number): Built {
   return { config, loose, features: [...features].sort() };
 }
 
+/**
+ * The same config with blanks and outliers dealt to its generators, and no `<assert>`: a rule that
+ * held for every cell does not hold for a blank one. Every other config takes this road.
+ */
+function withImperfections(built: Built, index: number): Built {
+  const rnd = dice(`${SEED}#${String(index)}#imperfect`);
+  const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)] as T;
+  const features = new Set<string>(built.features);
+  const flags: string[] = [];
+  const env = built.config.replace(/<assert [^>]*>/g, '').split(/(<pool .*?<\/pool>)/);
+  const config = env
+    .map((part) =>
+      part.replace(
+        /(<sequence name="\w+"[^>]*>)?<gen ([^>]*)type="(number|text|date|regex|template)"([^>]*)\/>/g,
+        (gen: string, own: string | undefined, before: string, type: string, after: string) => {
+          // What a lookup, an address or a formula reads stays whole: on a blank it is refused, and
+          // a refusal tests nothing.
+          const column = /name="(\w+)"/.exec(own ?? '')?.[1] ?? '';
+          const read = new RegExp(`(filter|value|lambda|expr)="[^"]*\\b${column}\\b`);
+          const whole = column !== '' && (column === 'pkey' || read.test(built.config));
+          if (rnd() < 0.5 || whole || after.includes('missing=')) return gen;
+          const more: string[] = [];
+          if (rnd() < 0.7) {
+            more.push(`missing="${pick(['0.1', '0.25', '0.5', '1'])}"`);
+            if (rnd() < 0.5) more.push('missing_as="?"');
+            if (rnd() < 0.5 && !after.includes('repeat=')) {
+              const own = type === 'number' ? ['_value > 5', '_value > 5'] : [];
+              more.push(`missing_when="${pick(['_count % 3 != 0', '_count > 4', ...own])}"`);
+              features.add('missing_when');
+            }
+            features.add('missing');
+          }
+          if (type === 'number' && rnd() < 0.6) {
+            more.push(`anomaly="${pick(['0.1', '0.3', '1'])}" anomaly_factor="1000"`);
+            if (own !== undefined && !part.startsWith('<pool') && rnd() < 0.6) {
+              flags.push(`F${String(flags.length + 1)}`);
+              more.push(`anomaly_flag="${flags.at(-1) ?? ''}"`);
+            }
+            features.add('anomaly');
+          }
+          if (rnd() < 0.2) more.push('case="upper"');
+          return `${own ?? ''}<gen ${before}type="${type}"${after}${more.map((m) => ` ${m}`).join('')}/>`;
+        },
+      ),
+    )
+    .join('');
+  const shown = flags.map((flag) => `|\${{${flag}}}`).join('');
+  return {
+    config: config.replace('</data></line></block>', `${shown}</data></line></block>`),
+    loose: built.loose,
+    features: [...features].sort(),
+  };
+}
+
 interface Outcome {
   readonly output?: string;
   readonly refused?: string;
@@ -578,7 +634,7 @@ const featureCounts = new Map<string, number>();
 const problems: { index: number; built: Built; detail: string[] }[] = [];
 
 for (let index = 0; index < TOTAL; index++) {
-  const built = build(index);
+  const built = index % 2 === 0 ? build(index) : withImperfections(build(index), index);
   for (const f of built.features) featureCounts.set(f, (featureCounts.get(f) ?? 0) + 1);
   const outcomes = new Map<Engine, Outcome>();
   for (const engine of ENGINES) {

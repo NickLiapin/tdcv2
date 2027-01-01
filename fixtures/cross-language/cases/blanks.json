@@ -73,9 +73,9 @@
       "config": "<tdc><env count=\"4\" seed=\"blanks\" local=\"en\"><sequence name=\"N\"><gen type=\"number\" value=\" 1..5 \"/></sequence><sequence name=\"H\"><gen type=\"text\" value=\"h,i\" percent=\" 50 , 50 \"/></sequence><sequence name=\"D\"><gen type=\"date\" value=\" 2024-03-05 \" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"B\"><gen type=\"number\" distribution=\"normal\" mean=\" 100 \" sd=\" 5 \" decimals=\" 1 \"/></sequence><sequence name=\"T\"><gen type=\"timeseries\" base=\" 5 \" period=\" 4 \" amplitude=\" 2 \" noise=\" 0 \"/></sequence><sequence name=\"R\"><gen type=\"text\" value=\"p,q\" repeat=\" 2 \"/></sequence><sequence name=\"M\"><gen type=\"text\" value=\"m\" missing=\" 0.5 \" missing_as=\"-\"/></sequence><sequence name=\"A\"><gen type=\"text\" value=\"5\" anomaly=\" 1 \" anomaly_factor=\" 2 \"/></sequence><pool name=\"P\" count=\" 2 \"><sequence name=\"q\"><gen type=\"increment\" value=\" 5 \"/></sequence></pool><sequence name=\"Q\"><gen type=\"pool\" value=\" P \"/></sequence><sequence name=\"C\"><compute><result><add><int v=\" 1 \"/><int v=\"2\"/></add></result></compute></sequence></env><block><line><data>${{N}} ${{H}} ${{D}} ${{B}} ${{T}} ${{R}} ${{M}} ${{A}} ${{Q.q}} ${{C}}</data></line></block></tdc>",
       "expected": [
         "5 h 2024-03-05 100.0 5 p,q m 10 6 3",
-        "5 h 2024-03-05 99.7 7 p,q m 10 5 3",
-        "2 i 2024-03-05 105.5 5 q,q - 10 6 3",
-        "5 i 2024-03-05 102.1 3 q,p - 10 5 3"
+        "5 h 2024-03-05 99.7 7 p,q - 10 5 3",
+        "2 i 2024-03-05 105.5 5 q,q m 10 6 3",
+        "5 i 2024-03-05 102.1 3 q,p m 10 5 3"
       ]
     },
     {
@@ -84,9 +84,9 @@
       "config": "<tdc><env count=\"4\" seed=\"blanks\" local=\"en\"><sequence name=\"N\"><gen type=\"number\" value=\" 1..5 \"/></sequence><sequence name=\"H\"><gen type=\"text\" value=\"h,i\" percent=\" 50 , 50 \"/></sequence><sequence name=\"D\"><gen type=\"date\" value=\" 2024-03-05 \" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"B\"><gen type=\"number\" distribution=\"normal\" mean=\" 100 \" sd=\" 5 \" decimals=\" 1 \"/></sequence><sequence name=\"T\"><gen type=\"timeseries\" base=\" 5 \" period=\" 4 \" amplitude=\" 2 \" noise=\" 0 \"/></sequence><sequence name=\"R\"><gen type=\"text\" value=\"p,q\" repeat=\" 2 \"/></sequence><sequence name=\"M\"><gen type=\"text\" value=\"m\" missing=\" 0.5 \" missing_as=\"-\"/></sequence><sequence name=\"A\"><gen type=\"text\" value=\"5\" anomaly=\" 1 \" anomaly_factor=\" 2 \"/></sequence><pool name=\"P\" count=\" 2 \"><sequence name=\"q\"><gen type=\"increment\" value=\" 5 \"/></sequence></pool><sequence name=\"Q\"><gen type=\"pool\" value=\" P \"/></sequence><sequence name=\"C\"><compute><result><add><int v=\" 1 \"/><int v=\"2\"/></add></result></compute></sequence></env><block><line><data>${{N}} ${{H}} ${{D}} ${{B}} ${{T}} ${{R}} ${{M}} ${{A}} ${{Q.q}} ${{C}}</data></line></block></tdc>",
       "expected": [
         "5 h 2024-03-05 100.0 5 p,q m 10 6 3",
-        "5 h 2024-03-05 99.7 7 p,q m 10 5 3",
-        "2 i 2024-03-05 105.5 5 q,q - 10 6 3",
-        "5 i 2024-03-05 102.1 3 q,p - 10 5 3"
+        "5 h 2024-03-05 99.7 7 p,q - 10 5 3",
+        "2 i 2024-03-05 105.5 5 q,q m 10 6 3",
+        "5 i 2024-03-05 102.1 3 q,p m 10 5 3"
       ]
     },
     {
@@ -95,9 +95,9 @@
       "config": "<tdc><env count=\"4\" seed=\"blanks\" local=\"en\"><sequence name=\"N\"><gen type=\"number\" value=\"　1..5　\"/></sequence><sequence name=\"H\"><gen type=\"text\" value=\"h,i\" percent=\"　50　,　50　\"/></sequence><sequence name=\"D\"><gen type=\"date\" value=\"　2024-03-05　\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"B\"><gen type=\"number\" distribution=\"normal\" mean=\"　100　\" sd=\"　5　\" decimals=\"　1　\"/></sequence><sequence name=\"T\"><gen type=\"timeseries\" base=\"　5　\" period=\"　4　\" amplitude=\"　2　\" noise=\"　0　\"/></sequence><sequence name=\"R\"><gen type=\"text\" value=\"p,q\" repeat=\"　2　\"/></sequence><sequence name=\"M\"><gen type=\"text\" value=\"m\" missing=\"　0.5　\" missing_as=\"-\"/></sequence><sequence name=\"A\"><gen type=\"text\" value=\"5\" anomaly=\"　1　\" anomaly_factor=\"　2　\"/></sequence><pool name=\"P\" count=\"　2　\"><sequence name=\"q\"><gen type=\"increment\" value=\"　5　\"/></sequence></pool><sequence name=\"Q\"><gen type=\"pool\" value=\"　P　\"/></sequence><sequence name=\"C\"><compute><result><add><int v=\"　1　\"/><int v=\"2\"/></add></result></compute></sequence></env><block><line><data>${{N}} ${{H}} ${{D}} ${{B}} ${{T}} ${{R}} ${{M}} ${{A}} ${{Q.q}} ${{C}}</data></line></block></tdc>",
       "expected": [
         "5 h 2024-03-05 100.0 5 p,q m 10 6 3",
-        "5 h 2024-03-05 99.7 7 p,q m 10 5 3",
-        "2 i 2024-03-05 105.5 5 q,q - 10 6 3",
-        "5 i 2024-03-05 102.1 3 q,p - 10 5 3"
+        "5 h 2024-03-05 99.7 7 p,q - 10 5 3",
+        "2 i 2024-03-05 105.5 5 q,q m 10 6 3",
+        "5 i 2024-03-05 102.1 3 q,p m 10 5 3"
       ]
     },
     {
@@ -106,9 +106,9 @@
       "config": "<tdc><env count=\"4\" seed=\"blanks\" local=\"en\"><sequence name=\"N\"><gen type=\"number\" value=\"﻿1..5﻿\"/></sequence><sequence name=\"H\"><gen type=\"text\" value=\"h,i\" percent=\"﻿50﻿,﻿50﻿\"/></sequence><sequence name=\"D\"><gen type=\"date\" value=\"﻿2024-03-05﻿\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"B\"><gen type=\"number\" distribution=\"normal\" mean=\"﻿100﻿\" sd=\"﻿5﻿\" decimals=\"﻿1﻿\"/></sequence><sequence name=\"T\"><gen type=\"timeseries\" base=\"﻿5﻿\" period=\"﻿4﻿\" amplitude=\"﻿2﻿\" noise=\"﻿0﻿\"/></sequence><sequence name=\"R\"><gen type=\"text\" value=\"p,q\" repeat=\"﻿2﻿\"/></sequence><sequence name=\"M\"><gen type=\"text\" value=\"m\" missing=\"﻿0.5﻿\" missing_as=\"-\"/></sequence><sequence name=\"A\"><gen type=\"text\" value=\"5\" anomaly=\"﻿1﻿\" anomaly_factor=\"﻿2﻿\"/></sequence><pool name=\"P\" count=\"﻿2﻿\"><sequence name=\"q\"><gen type=\"increment\" value=\"﻿5﻿\"/></sequence></pool><sequence name=\"Q\"><gen type=\"pool\" value=\"﻿P﻿\"/></sequence><sequence name=\"C\"><compute><result><add><int v=\"﻿1﻿\"/><int v=\"2\"/></add></result></compute></sequence></env><block><line><data>${{N}} ${{H}} ${{D}} ${{B}} ${{T}} ${{R}} ${{M}} ${{A}} ${{Q.q}} ${{C}}</data></line></block></tdc>",
       "expected": [
         "5 h 2024-03-05 100.0 5 p,q m 10 6 3",
-        "5 h 2024-03-05 99.7 7 p,q m 10 5 3",
-        "2 i 2024-03-05 105.5 5 q,q - 10 6 3",
-        "5 i 2024-03-05 102.1 3 q,p - 10 5 3"
+        "5 h 2024-03-05 99.7 7 p,q - 10 5 3",
+        "2 i 2024-03-05 105.5 5 q,q m 10 6 3",
+        "5 i 2024-03-05 102.1 3 q,p m 10 5 3"
       ]
     }
   ]

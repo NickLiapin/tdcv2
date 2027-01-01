@@ -44,9 +44,9 @@ final class GroupMembers {
     SettledCells.Drawn cell(
         Config.SequenceSpec spec, String stream, int row, DistinctShares.Stays stays);
 
-    /** A cell with the generators that {@code holds} names as they were, and the others anew. */
+    /** A cell with the parts that {@code holds} names as they were, and the others anew. */
     SettledCells.Drawn parts(
-        DealtParts.Cell cell, Predicate<Config.Gen> holds, String stream, int row);
+        DealtParts.Cell cell, Predicate<DealtParts.Part> holds, String stream, int row);
 
     /** What the parts of a column's cells were dealt; null for a column that does not say. */
     IntFunction<List<DealtParts.Dealt>> dealtOf(String name);
@@ -209,7 +209,7 @@ final class GroupMembers {
       DealtParts.Cell cell = keep == Keep.DEALT ? cellAt(row) : null;
       if (cell != null) {
         Firmness loose = cell.loosest(firmnessOf);
-        return drawing.parts(cell, gen -> firmnessOf.apply(gen) != loose, stream, row);
+        return drawing.parts(cell, part -> part.firmness(firmnessOf) != loose, stream, row);
       }
       return drawing.cell(
           spec, stream, row,

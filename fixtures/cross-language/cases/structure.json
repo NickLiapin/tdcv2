@@ -142,14 +142,14 @@
       "description": "anomaly_flag= on a <gen> declares a real column, referenced like any other",
       "config": "<tdc><env mode=\"memory\" count=\"8\" seed=\"flagged\" local=\"en\"><sequence name=\"R\"><gen type=\"number\" value=\"10..20\" anomaly=\"0.4\" anomaly_flag=\"F\"/></sequence></env><block><line><data>${{R}} ${{F}}</data></line></block></tdc>",
       "expected": [
-        "180 true",
-        "20 false",
-        "10 false",
-        "16 false",
-        "17 false",
-        "190 true",
         "18 false",
-        "18 false"
+        "20 false",
+        "100 true",
+        "16 false",
+        "170 true",
+        "19 false",
+        "18 false",
+        "180 true"
       ]
     },
     {
@@ -221,7 +221,7 @@
       "name": "parent-on-if-branches-leaves-the-anomaly-flag-empty-too",
       "description": "outside the parent's rows no branch fires, so there is no claim about the row: the anomaly_flag column is empty there, not false — on a row inside it is true or false as always",
       "config": "<tdc><env count=\"6\" seed=\"s\" local=\"en\" mode=\"memory\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F,N\" order=\"sequential\"/></sequence><sequence name=\"C\" parent=\"G.M\"><gen if=\"G == 'M'\" type=\"number\" value=\"10..20\" anomaly=\"0.5\" anomaly_flag=\"Odd\"/><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line><data>${{G}}|${{C}}|${{Odd}}</data></line></block></tdc>",
-      "expected": ["M|16|false", "F||", "N||", "M|200|true", "F||", "N||"]
+      "expected": ["M|160|true", "F||", "N||", "M|200|true", "F||", "N||"]
     },
     {
       "name": "a-constant-field-name-is-trimmed-and-a-self-closing-one-is-empty",
@@ -499,10 +499,10 @@
       "expected": [
         "S=y B=lit/ C=lit/q/cc",
         "S=y B=lit/ C=lit/p/cc",
-        "S=x B=lit/ C=//",
-        "S=y B=lit/p C=lit/q/cc",
-        "S=y B=lit/p C=lit/p/cc",
-        "S=x B=lit/p C=//"
+        "S=x B=lit/q C=//",
+        "S=y B=lit/p C=lit//cc",
+        "S=y B=lit/ C=lit//cc",
+        "S=x B=lit/ C=//"
       ]
     },
     {

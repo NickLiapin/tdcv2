@@ -41,6 +41,16 @@ page — is tracked in that implementation's own changelog:
   as they are written now, in `+ - * / %`, in comparisons, in `pow` with a whole exponent and in
   `sum`, `mean`, `median` and `stddev`, and `decimals=` rounds the number that would be printed, a
   half away from zero. **Formulas and statistics over fractions change their last digits once.**
+- **`missing=` and `anomaly=` give the share they name**
+  ([#195](https://github.com/NickLiapin/tdcv2/issues/195)). Each value was drawn on its own, so
+  `missing="0.3"` over 1,000 rows left anything from 270 to 330 of them empty. Both are dealt like
+  `percent=` now: 300 rows of 1,000, 3 in every 10, and `anomaly="0.05"` is 50 of 1,000. In a column
+  with `parent=` or in a `<case>` the share is counted over the rows that reach it, with `repeat=`
+  over the elements of the lists, and with `missing_when=` over the rows the condition picks. **Every
+  column with `missing=` or `anomaly=` puts its blanks and its outliers on other rows once.**
+- **A pack whose body is a single `<gen>` lost its `mask=`, `case=` and `repeat=`**
+  ([#195](https://github.com/NickLiapin/tdcv2/issues/195)) in Python, Java, C# and Rust, so such a
+  column printed other values than in TypeScript. All five print what the pack says now.
 - **A mask over an empty cell printed its own punctuation**
   ([#194](https://github.com/NickLiapin/tdcv2/issues/194)) in the `|mask:` filter and in the `<mask>`
   tag: a phone that `missing=` had taken away came out as `() -`. It is empty now, as it already was

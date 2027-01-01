@@ -1,10 +1,10 @@
 /**
  * `anomaly=` must mean the same thing on every engine.
  *
- * The in-memory engine spikes through `applyAnomaly`, which keeps the value's
- * shape and records what ACTUALLY happened to the row. The streaming engine had
- * its own copy of both decisions and got both wrong, so the default engine — the
- * one a plain `./run` uses — disagreed with the documented behaviour:
+ * A spike keeps the value's shape, and the flag records what ACTUALLY happened to
+ * the row. The streaming engine once had its own copy of both decisions and got
+ * both wrong, so the default engine — the one a plain `./run` uses — disagreed
+ * with the documented behaviour:
  *
  *     value=abc flag=true       a text row, never spiked, labelled an outlier
  *     price=199.89999999999998  a float artifact where 19.99 had two places
@@ -75,8 +75,8 @@ describe('a spike keeps the shape of the value it replaced', () => {
   });
 
   it('keeps it on a repeated column too', () => {
-    // The `repeat=` path spikes each element through its own modifier rather
-    // than through applyAnomaly, and used to re-stringify.
+    // The `repeat=` path once spiked each element through its own modifier, and
+    // re-stringified it.
     const config =
       '<tdc version="0.01"><env count="2" seed="s1" local="en">' +
       '<sequence name="R"><gen type="text" value="73.50" anomaly="1" ' +

@@ -17,6 +17,10 @@ namespace Tdcv2.Engine;
 /// the body.
 /// </para>
 /// <para>
+/// <c>anomaly=</c> and <c>missing=</c> are shares as well, and deal a spike or a blank to each value
+/// of any generator (<see cref="Modifiers"/>). The element drawn again keeps those too.
+/// </para>
+/// <para>
 /// It is worked out when a cell is drawn again and not before: most columns never need it. A length
 /// group follows from the element's number alone; the branches of a pattern do not, since which rows
 /// reach a choice under a repeat is decided by the rows above, and the column is walked once more.
@@ -25,8 +29,19 @@ namespace Tdcv2.Engine;
 /// </remarks>
 internal static class HeldElements
 {
+    /// <summary>What the elements of the cell at a place of a column were dealt.</summary>
+    /// <param name="eligible">
+    /// Whether <c>missing_when=</c> picked the value of the cell, where the condition asks about the
+    /// value: see <see cref="Fate.Eligible"/>; null anywhere else.
+    /// </param>
+    internal delegate IReadOnlyList<HeldElement> HeldAt(int place, bool? eligible);
+
     /// <summary>Does this generator deal a share to its elements?</summary>
     internal static bool DealsTo(Gen gen, MemoryEngine.Ctx ctx) =>
+        Modifiers.DealsFates(gen) || DealsToDraws(gen, ctx);
+
+    /// <summary>Is a share of it decided before the element is drawn?</summary>
+    private static bool DealsToDraws(Gen gen, MemoryEngine.Ctx ctx) =>
         gen.Type == "template" ? PackRedraw.LaysOutBody(gen, ctx)
         : gen.Type == "advanced_regex"
             ? AdvancedRegexGen.HasWeightedChoice(gen.Attr("value") ?? "")
@@ -47,10 +62,65 @@ internal static class HeldElements
     /// The row of the run at a place, asked for one place after another; the rows of
     /// <paramref name="stream"/> when null.
     /// </param>
-    internal static Func<int, IReadOnlyList<HeldElement>>? Of(
+    internal static HeldAt? Of(
         Gen gen, PerRow.Stream stream, MemoryEngine.Ctx ctx, Func<int, int>? rowAt = null)
     {
-        if (!DealsTo(gen, ctx))
+        Func<int, IReadOnlyList<HeldElement>>? drawnAt = DrawnElements(gen, stream, ctx, rowAt);
+        if (!Modifiers.DealsFates(gen))
+        {
+            return drawnAt is null ? null : (place, _) => drawnAt(place);
+        }
+
+        Func<int, bool?, IReadOnlyList<Fate>> fatesAt = FatesOf(gen, stream);
+        return (place, eligible) =>
+        {
+            IReadOnlyList<Fate> fates = fatesAt(place, eligible);
+            if (drawnAt is null)
+            {
+                return fates.Select(HeldElement.Of).ToArray();
+            }
+
+            IReadOnlyList<HeldElement> drawn = drawnAt(place);
+            return fates.Select((fate, k) => drawn[k].With(fate)).ToArray();
+        };
+    }
+
+    /// <summary>
+    /// What <c>anomaly=</c> and <c>missing=</c> dealt the elements of the cell at a place.
+    /// </summary>
+    /// <remarks>
+    /// A cell that holds one value and is drawn again was not left blank; an element of a list may
+    /// have been, and stays so.
+    /// </remarks>
+    private static Func<int, bool?, IReadOnlyList<Fate>> FatesOf(Gen gen, PerRow.Stream stream)
+    {
+        Modifiers.FateDecks decks =
+            Modifiers.Of(gen)!.DecksOf(() => new PerRow.Draws(stream.Seed, stream.Id, true));
+        if (Repeat.Parse(gen.Attrs) is not { } repeat)
+        {
+            return (place, eligible) =>
+                new[] { new Fate(decks.Spiked(place), false, eligible) };
+        }
+
+        Repeat.ILengths deal = stream.Lengths ?? Repeat.DealOf(repeat, stream.Seed, stream.Id);
+        return (place, _) =>
+        {
+            (int keep, long start) = deal.At(place);
+            var fates = new Fate[keep];
+            for (int k = 0; k < keep; k++)
+            {
+                fates[k] = decks.At(start + k);
+            }
+
+            return fates;
+        };
+    }
+
+    /// <summary>The part of it that says how the element is drawn.</summary>
+    private static Func<int, IReadOnlyList<HeldElement>>? DrawnElements(
+        Gen gen, PerRow.Stream stream, MemoryEngine.Ctx ctx, Func<int, int>? rowAt)
+    {
+        if (!DealsToDraws(gen, ctx))
         {
             return null;
         }

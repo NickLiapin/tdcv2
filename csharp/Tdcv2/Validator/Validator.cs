@@ -6404,7 +6404,7 @@ public sealed partial class Validator
             Error(
                 "TDC193",
                 $"anomaly_flag=\"{flag}\" has no \"anomaly\" on the same <gen> \u2014 nothing to flag",
-                "Add anomaly=\"p\" (a probability 0..1) to inject outliers, or remove anomaly_flag.",
+                "Add anomaly=\"p\" (a share, 0..1) to inject outliers, or remove anomaly_flag.",
                 line, column);
         }
     }

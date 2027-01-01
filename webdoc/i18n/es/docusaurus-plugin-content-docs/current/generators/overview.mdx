@@ -125,9 +125,9 @@ mitad de una ventana se aparta de las partes en una o dos filas; vea
 
 :::caution[`missing=` en el mismo generador cambia los conteos]
 Primero se reparten las partes, y `missing=` vacía celdas después sin mirar qué valor
-tienen. Así que `percent="90,10" missing="0.5"` sobre mil filas da unos
-450 / 50 / 500 vacías: la PROPORCIÓN de los valores que sobreviven sigue siendo 90:10, y
-los conteos absolutos no son los que daría `percent` por sí solo.
+tienen. Así que `percent="90,10" missing="0.5"` sobre mil filas da exactamente 500 vacías
+y unas 450 y 50 de los dos valores: la PROPORCIÓN de los que sobreviven queda cerca de
+90:10, y los conteos absolutos no son los que daría `percent` por sí solo.
 
 No es un desliz de redondeo, y ningún orden lo arregla: las dos peticiones son
 incompatibles. Exactamente 100 filas `fail` Y medio archivo vacío haría que `fail` fuera
@@ -282,7 +282,8 @@ vienen vacíos y unos cuantos valores quedan muy fuera del rango normal. `missin
 inyecta celdas vacías (huecos que faltan de manera completamente aleatoria);
 `anomaly=` inyecta valores atípicos para que un pipeline o un modelo río abajo tenga
 algo anormal con qué lidiar. Ambos se ponen en el generador igual que `case=` y se
-aplican después de producir el valor.
+aplican después de producir el valor. Los dos son proporciones, tan exactas como las de
+`percent=`: `missing="0.3"` son 3 celdas vacías en cada 10 filas.
 
 Estas perillas modelan el realismo más que el valor base. Se diferencian en aquello sobre lo que pueden actuar: `missing=` vacía la
 celda sea cual sea su contenido, mientras que `anomaly=` **multiplica**, así que solo

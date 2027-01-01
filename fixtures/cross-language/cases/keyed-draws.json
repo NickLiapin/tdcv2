@@ -49,14 +49,14 @@
       "dataPath": "data",
       "config": "<tdc><env count=\"8\" seed=\"demo-2\" local=\"en\" mode=\"memory\"><sequence name=\"K\"><gen type=\"text\" value=\"code,mail\"/></sequence><sequence name=\"A\"><gen type=\"template\" value=\"common.demo.by_row_${{K}}\"/></sequence><sequence name=\"Same\"><gen type=\"template\" value=\"common.demo.by_row_mail\"/></sequence></env><block><line><data>${{A}} | ${{Same}}</data></line></block></tdc>",
       "expected": [
-        "2472-x | qwto@3729-y[r] of 8",
-        "2678-x | kpgh@1915-z[q] of 8",
-        "1904-z | afyk@8737-x[p] of 8",
-        "fusq@3795-y[] of 8 | xvlp@2553-x[] of 8",
-        "oioc@4779-x[] of 8 | avvf@5268-z[p] of 8",
-        "rqvt@0946-y[r] of 8 | mlol@1570-z[] of 8",
-        "mxxh@0401-x[] of 8 | hgwg@9139-y[p] of 8",
-        "hith@7856-z[r] of 8 | nesp@9931-z[] of 8"
+        "2472-x | gjxy@9344-z[] of 8",
+        "2678-x | mguv@9955-y[] of 8",
+        "1904-z | sejs@7036-x[q] of 8",
+        "xubn@4069-y[] of 8 | wxql@4196-y[q] of 8",
+        "iolo@1312-z[r] of 8 | avwj@4254-z[r] of 8",
+        "eddq@5066-x[r] of 8 | euvn@7722-x[r] of 8",
+        "cwhk@9254-x[] of 8 | tkvq@8014-y[] of 8",
+        "pvis@0911-y[] of 8 | idwl@2549-z[] of 8"
       ]
     }
   ]

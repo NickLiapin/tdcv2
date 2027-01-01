@@ -24,7 +24,21 @@ internal readonly record struct DealtPart(
 /// <param name="Dealt">What the generator was dealt; empty for a text.</param>
 /// <param name="Text">The text as it is written, or what the generator printed.</param>
 /// <param name="Sole">Is the generator the whole of the value?</param>
-internal readonly record struct CellPart(Gen? Gen, DealtPart Dealt, string Text, bool Sole);
+internal readonly record struct CellPart(Gen? Gen, DealtPart Dealt, string Text, bool Sole)
+{
+    /// <summary>
+    /// How loose the part is. Beside other parts, one that <c>missing=</c> left blank stays blank, and
+    /// one that decides by its own value whether it goes missing stays as it was: no text of the whole
+    /// cell would say that the share has moved.
+    /// </summary>
+    internal Firmness FirmnessBy(Func<Gen, Firmness> firmnessOf) =>
+        Gen is null
+        || (!Sole
+            && (DistinctRepair.MissingTextOf(Gen)(Text)
+                || BoundColumns.ReadsOwnValue(Gen.Attr("missing_when"))))
+            ? Firmness.Fixed
+            : firmnessOf(Gen);
+}
 
 /// <summary>The parts of one cell.</summary>
 /// <param name="Cases">
@@ -34,8 +48,7 @@ internal sealed record CellParts(IReadOnlyList<CellPart> Parts, IReadOnlyList<in
 {
     /// <summary>How loose the loosest generator of the cell is.</summary>
     internal Firmness Loosest(Func<Gen, Firmness> firmnessOf) =>
-        Parts.Where(part => part.Gen is not null)
-            .Select(part => firmnessOf(part.Gen!))
+        Parts.Select(part => part.FirmnessBy(firmnessOf))
             .Aggregate(Firmness.Fixed, DistinctShares.Least);
 
     /// <summary>
@@ -54,7 +67,7 @@ internal sealed record CellParts(IReadOnlyList<CellPart> Parts, IReadOnlyList<in
         foreach (CellPart part in Parts)
         {
             // The length first, so that no text can pass for the seam after it.
-            bool again = part.Gen is not null && firmnessOf(part.Gen) == loose;
+            bool again = part.Gen is not null && part.FirmnessBy(firmnessOf) == loose;
             string stays = again ? part.Dealt.Stays.Key : part.Text;
             key.Append(
                 CultureInfo.InvariantCulture, $"{(again ? "#" : "")}{stays.Length}:{stays}");

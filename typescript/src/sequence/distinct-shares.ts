@@ -648,7 +648,8 @@ export function heldInColumn(
   const rowAt = (position: number): number => absoluteRow(ctx, position);
   const total = ctx.total ?? count;
   const run = { packs, dataSources, regexMaxLength, locale, now, total };
-  return heldElements(gen, { ...run, seed, streamId, rowAt, lengths });
+  const heldOf = heldElements(gen, { ...run, seed, streamId, rowAt, lengths });
+  return heldOf && ((position) => heldOf(position, ctx.eligible?.get(streamId)?.[position]));
 }
 
 /** The generator held to what its row was dealt: the length, and what each element was. */

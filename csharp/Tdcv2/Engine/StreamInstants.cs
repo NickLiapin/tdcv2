@@ -16,7 +16,7 @@ namespace Tdcv2.Engine;
 /// column has no array, so it answers row by row and only when asked: a drawn date rebuilds the
 /// row's draw with the date kept, a walked axis reads its own step, a pack body asks the column it
 /// prints, and an offset keeps the date it landed on. A cell <c>missing=</c> blanked has no date, as
-/// in memory.
+/// in memory (<see cref="StreamModifiers"/>).
 /// </para>
 /// <para>
 /// Every one of these draws from the column's own stream keyed by the row — the draw the in-memory
@@ -95,7 +95,7 @@ public sealed partial class StreamEngine
     /// a ranged <c>plus=</c> draws from <c>(seed, stream, row)</c>, and the column it is named by
     /// in a refusal is the stream's own column. A row it cannot measure is an empty part.
     /// </remarks>
-    private Built BranchDateOffset(string streamId, IReadOnlyDictionary<string, string> attrs, Domain domain)
+    private RawColumn BranchDateOffset(string streamId, IReadOnlyDictionary<string, string> attrs, Domain domain)
     {
         string column = streamId.Split('#')[0];
         string of = DateOffset.SourceOf(attrs);
@@ -158,7 +158,7 @@ public sealed partial class StreamEngine
             return landed;
         }
 
-        return new Built(
+        return new RawColumn(
             row => !domain.Has(row) ? null
                 : LandedAt(row) is { } landed ? DateFormatter.Format(landed, format, printIn)
                 : "",
@@ -186,79 +186,7 @@ public sealed partial class StreamEngine
                 }
 
                 var dates = new List<long?>(1);
-                GenValues(
-                    reads, gen, Seekable.Generator(_seed, streamId, row), null, row, streamId, dates);
+                Draw(reads, gen, streamId, row, dates);
                 return dates.Count > 0 ? dates[0] : null;
             };
-
-    /// <summary>
-    /// An inline column whose rows read their value by population index, with the date of its
-    /// <c>r</c>-th value beside it, blanked where <c>missing=</c> blanks the cell.
-    /// </summary>
-    private Built DatedBuilt(
-        Modifier? mod, Func<int, string?> valueOf, Func<int, long?>? dateOf, string streamId, Gen gen,
-        Domain domain)
-    {
-        Column raw = row =>
-        {
-            int r = domain.PopIndexAt(row);
-            return r < 0 ? null : valueOf(r);
-        };
-        Built built = InlineBuilt(mod, raw, streamId, gen, domain);
-        if (dateOf is null)
-        {
-            return built;
-        }
-
-        Func<int, string, bool>? blanked = BlankedRow(streamId, gen);
-        return built with
-        {
-            Dates = row =>
-            {
-                int r = domain.PopIndexAt(row);
-                long? date = r < 0 ? null : dateOf(r);
-                return date is not null && blanked?.Invoke(row, raw(row) ?? "") == true
-                    ? Instants.NoDate
-                    : date;
-            },
-        };
-    }
-
-    /// <summary>
-    /// What <c>anomaly=</c> made of a row's value, off the keyed draw; null when it made nothing.
-    /// </summary>
-    /// <remarks>
-    /// The one helper every road spikes by, so a label agrees with the spike: a host parser read
-    /// <c>1e3</c> and <c> 5</c> as numbers, and a selected <c>0</c> that printed <c>0</c> again was
-    /// labelled an outlier.
-    /// </remarks>
-    private Func<int, string, string?> SpikedRow(string streamId, Gen gen) =>
-        Imperfections.ParseAnomaly(gen.Attrs) is not { } anomaly
-            ? (_, _) => null
-            : (row, raw) =>
-                Seekable.Uniforms(_seed, streamId + "#anom", row, 1)[0] < anomaly.Probability
-                    ? Imperfections.SpikeOf(raw, anomaly.Factor)
-                    : null;
-
-    /// <summary>
-    /// Whether <c>missing=</c> blanked a row whose generator made the given value, off the same draws
-    /// the column's modifier makes. Null when the generator has no <c>missing=</c>.
-    /// </summary>
-    /// <remarks>
-    /// <c>missing_when=</c> narrows WHICH rows can be blanked, and reads the value the blanking pass
-    /// would see — after the spike, exactly as the in-memory pass does.
-    /// </remarks>
-    private Func<int, string, bool>? BlankedRow(string streamId, Gen gen)
-    {
-        if (Imperfections.ParseMissing(gen.Attrs) is not { Probability: > 0 } missing)
-        {
-            return null;
-        }
-
-        Func<int, string, string?> spike = SpikedRow(streamId, gen);
-        Reads reads = _reads;
-        return (row, raw) =>
-            MissingEligible(reads, missing, row, spike(row, raw) ?? raw)
-            && Seekable.Uniforms(_seed, streamId + "#miss", row, 1)[0] < missing.Probability;
-    }
 }

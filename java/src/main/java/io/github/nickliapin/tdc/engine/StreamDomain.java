@@ -395,6 +395,11 @@ final class StreamDomain {
       return plain;
     }
 
+    /** The same column, when what it prints is not always what it was dealt. */
+    ParentCapable reworded() {
+      return new ParentCapable(deckAt, over, values, false);
+    }
+
     /** The column's rows by the value dealt: {@code partOf} puts a value into a part or none. */
     Partition split(ToIntFunction<String> partOf, int parts) {
       return dealtPartition(deckAt, over, parts, values.stream().mapToInt(partOf).toArray());

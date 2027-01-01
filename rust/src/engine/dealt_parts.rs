@@ -22,8 +22,9 @@ use super::memory::Env;
 use super::switch_branches::{bodies, Branches};
 use super::EngineResult;
 use crate::model::{Case, CasePart, Gen, Mix, SequenceSpec, Source, Switch};
+use crate::sequence::bound_columns::reads_own_value;
 use crate::sequence::cell_notes::DealtPart;
-use crate::sequence::distinct_repair::Firmness;
+use crate::sequence::distinct_repair::{Firmness, MissingText};
 use crate::sequence::list_items::sole_part;
 use crate::sequence::uniq_redraw::{Kept, KeptPart};
 
@@ -75,6 +76,13 @@ impl CellParts<'_> {
             parts: parts.collect(),
         }
     }
+}
+
+/// Does this part of a cell stay as it was, however loose its generator is? Beside other parts, one
+/// that `missing=` left blank stays blank, and one that decides by its own value whether it goes
+/// missing stays what it is: no text of the whole cell would say that the share has moved.
+fn stays_beside_others(gen: &Gen, text: &str) -> EngineResult<bool> {
+    Ok(reads_own_value(gen.attr("missing_when")) || MissingText::of([gen])?.is(text))
 }
 
 /// Does a cell of this member have parts to tell apart?
@@ -180,7 +188,10 @@ impl<'c> Walk<'_, 'c, '_> {
                 CasePart::Text(text) => self.cell.parts.push(CellPart::Text(text)),
                 CasePart::Gen(gen) => {
                     let made = self.dealt.next().unwrap_or_default();
-                    let firmness = self.known.of(gen, self.env)?;
+                    let firmness = match !sole && stays_beside_others(gen, &made.text)? {
+                        true => Firmness::Fixed,
+                        false => self.known.of(gen, self.env)?,
+                    };
                     self.cell.parts.push(CellPart::Gen {
                         gen,
                         dealt: made.dealt,

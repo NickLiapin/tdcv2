@@ -24,7 +24,6 @@ from ..generators import imperfections
 from ..generators import repeat as repeat_gen
 from ..model.config import Case, Gen, Mix, SequenceSpec, Switch
 from . import list_items
-from .settled_cells import Drawn
 
 #: Redraws that gave a value, all of them taken, before a ``<distinct>`` cell is given up. A fuse,
 #: not a tuning knob: without one, three fields over a pool of two values would loop for as long as
@@ -230,44 +229,29 @@ def redraw_fresh(
     return None, _ATTEMPTS
 
 
-def redraw_until_fresh(seen: list[str], gen: Gen, draw: Callable[[str], str]) -> str:
-    return redraw_until_fresh_at(seen, gen, draw)[0]
+def fresh_element(texts: list[str], values: int, gen: Gen, redraw: Callable[[str], T]) -> T:
+    """Another value for an element that prints what the list ``texts`` already holds; ``values`` of
+    those are values, and the others were left blank.
 
-
-def redraw_until_fresh_at(seen: list[str], gen: Gen, draw: Callable[[str], str]) -> tuple[str, str]:
-    """Ask ``draw`` for a value that is not already in ``seen``, and say WHICH sub-stream won.
-
-    A drawn generator has no pool to draw down, so ``distinct`` is rejection sampling.
-    ``draw`` receives the sub-stream suffix: empty for the first attempt (so a config
-    WITHOUT ``distinct`` reads the very same stream), then ``r1``, ``r2`` and so on. An element
-    ``missing=`` blanked is not a value: it repeats freely, and is no answer to a collision.
+    A drawn generator has no pool to draw down, so ``distinct="true"`` is rejection sampling.
+    ``redraw`` is given the suffix of the sub-stream to draw on: ``r1``, ``r2`` and so on. Every
+    engine finishes a list with the same function over the same stream ids, so they land on the
+    same values.
 
     Exhausting the tries throws rather than returning a duplicate or a short list.
     ``regex="[01]"`` under ``repeat="5"`` cannot be satisfied by anything, and saying so is
     the entire point of the attribute.
-
-    The anomaly flag needs this. A flag is resolved by re-running the element's draw and
-    asking whether it spiked — and under ``distinct`` the value that survived may have come
-    from ``r3`` rather than the first attempt. Resolving the flag on the first attempt would
-    describe a value that was thrown away: the list would say ``false`` beside a number that
-    plainly spiked, which is worse than no flag at all.
     """
-    missed = missing_text_of([gen])
-    first = draw("")
-    if missed(first) or first not in seen:
-        return first, ""
-
     drawn, attempt = redraw_fresh(
-        seen.__contains__,
-        missed,
+        texts.__contains__,
+        lambda _text: False,
         repeat_gen.DISTINCT_MAX_TRIES,
-        lambda n: Drawn(draw(f"r{n}")),
+        lambda n: redraw(f"r{n}"),
     )
     if drawn is None:
-        held = sum(1 for text in seen if not missed(text))
         raise ValueError(
-            f'repeat with distinct="true" could not find {held + 1} different values '
+            f'repeat with distinct="true" could not find {values + 1} different values '
             f'for <gen type="{gen.type}"> after {attempt} tries — '
             "the generator does not produce that many"
         )
-    return drawn.value, f"r{attempt}"
+    return drawn

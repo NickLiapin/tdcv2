@@ -237,13 +237,13 @@ comillas: `if="Paid >= '2026-04-01'"`.
 <Terminal title="tdcv2 payments.tdc">
 {`vence 2026-03-20, pagado 2026-04-07: tarde
 vence 2026-03-04, pagado 2026-03-04: a tiempo
-vence 2026-03-18, pagado 2026-03-20: tarde
+vence 2026-03-18, pagado : sin pagar
 vence 2026-03-16, pagado 2026-03-17: tarde
 vence 2026-03-20, pagado 2026-03-06: a tiempo
-vence 2026-03-07, pagado : sin pagar`}
+vence 2026-03-07, pagado 2026-04-12: tarde`}
 </Terminal>
 
-Una celda vacía no es anterior ni posterior a ninguna fecha, así que la última fila no recibe
+Una celda vacía no es anterior ni posterior a ninguna fecha, así que la tercera fila no recibe
 ninguna de las dos marcas.
 
 | Escrita como | Se lee como fecha |
@@ -332,12 +332,13 @@ directamente:
 ```
 
 <Terminal title="tdcv2 spike.tdc">
-{`89 Spike=false
+{`1780 Spike=true ATIPICO ===true
 30 Spike=false
 76 Spike=false
-47 Spike=false
-1500 Spike=true ATIPICO ===true
-1000 Spike=true ATIPICO ===true`}
+940 Spike=true ATIPICO ===true
+75 Spike=false
+50 Spike=false
+`}
 </Terminal>
 
 Fíjese en la tercera marca: `Spike == true` no aparece nunca. `==` compara **números**, y ni

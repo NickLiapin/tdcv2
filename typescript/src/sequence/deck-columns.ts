@@ -23,7 +23,7 @@ import { paramOverrides, runGenerator, type SequenceBuildOptions } from './build
 import type { SequenceBuildContext } from './context.js';
 import { absoluteRow, keyedDraws, layoutDeck, layoutDraws } from './per-row.js';
 import { choiceDealer } from './repeat-shares.js';
-import { pinLength, wholeColumnPackBody } from './stream-weighted.js';
+import { withLength, wholeColumnPackBody } from './stream-weighted.js';
 import type { CellInstant, GenSpec } from './types.js';
 
 /**
@@ -50,9 +50,6 @@ export type OneValue = (gen: GenSpec, prng: () => number, ctx: SequenceBuildCont
  * seekable stream through the same one-row build the streaming engine runs on
  * the gen pinned to that group. Without a column of its own (an inline build), the
  * key comes from the PRNG and the digits follow it in order.
- *
- * The digits come back bare: `anomaly=`, `missing=`, `mask=` and `case=` are the caller's,
- * applied once over the column (see `pinLength`).
  */
 export function numberLengthValues(
   gen: GenSpec,
@@ -74,12 +71,12 @@ export function numberLengthValues(
     if (!group) continue;
     const row = absoluteRow(ctx, i);
     out[i] = keyed
-      ? one(pinLength(gen, group), seekableGen(draws.seed, draws.streamId, row), {
+      ? one(withLength(gen, group), seekableGen(draws.seed, draws.streamId, row), {
           ...ctx,
           rows: [row],
           perRow: true,
         })
-      : one(pinLength(gen, group), prng, { ...ctx, perRow: true });
+      : one(withLength(gen, group), prng, { ...ctx, perRow: true });
   }
   return out;
 }

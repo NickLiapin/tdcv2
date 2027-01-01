@@ -245,7 +245,7 @@ export function checkAnomalyFlag(
       source: 'validator',
       ...attrValueRange(flagAttr),
       message: `anomaly_flag="${flagVal}" has no "anomaly" on the same <gen> — nothing to flag`,
-      hint: 'Add anomaly="p" (a probability 0..1) to inject outliers, or remove anomaly_flag.',
+      hint: 'Add anomaly="p" (a share, 0..1) to inject outliers, or remove anomaly_flag.',
       code: 'TDC193',
     });
   }

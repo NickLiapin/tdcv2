@@ -122,12 +122,12 @@
       "description": "A missing date is on neither side of the comparison, whichever way it is asked, and a column that prints a date as one number is compared as the number it is.",
       "config": "<tdc><env count=\"6\" seed=\"s\" local=\"en\"><sequence name=\"Paid\"><gen type=\"date\" value=\"2024-01-01..2024-12-31\" format=\"YYYY-MM-DD\" missing=\"0.5\"/></sequence><sequence name=\"Day\"><gen type=\"date\" value=\"2024-01-01..2024-12-31\" format=\"YYYYMMDD\"/></sequence></env><block><line><data>[${{Paid}}]</data><data if=\"Paid < '2024-07-01'\"> lt</data><data if=\"Paid <= '2024-07-01'\"> le</data><data if=\"Paid > '2024-07-01'\"> gt</data><data if=\"Paid >= '2024-07-01'\"> ge</data><data> ${{Day}}</data><data if=\"Day >= 20240701\"> second</data></line></block></tdc>",
       "expected": [
-        "[2024-01-21] lt le 20240722 second",
-        "[2024-09-10] gt ge 20240817 second",
-        "[] 20240704 second",
-        "[2024-09-12] gt ge 20241226 second",
-        "[2024-11-13] gt ge 20240711 second",
-        "[] 20240809 second"
+        "[] 20240722 second",
+        "[] 20240817 second",
+        "[2024-11-08] gt ge 20240704 second",
+        "[] 20241226 second",
+        "[] 20240711 second",
+        "[2024-03-06] lt le 20240809 second"
       ]
     },
     {

@@ -205,13 +205,13 @@
       "description": "A column whose values are dealt from a deck — type=\"text\", a weighted file column, a weighted pack — is resolved by a different path on the streaming engines, and that path registered no anomaly_flag column at all: ${{Bad}} reached the output as its own literal text while the in-memory engine rendered it correctly. The value and the anomaly draw are both functions of the row here, so the flag is computable one row at a time like everything else on that engine. Three of these values are numbers, so the flag also has to be true on a real spike, not merely false everywhere.",
       "config": "<tdc><env count=\"8\" seed=\"aft\" local=\"en\"><sequence name=\"V\"><gen type=\"text\" value=\"10,20,30\" anomaly=\"0.5\" anomaly_factor=\"100\" anomaly_flag=\"Bad\"/></sequence></env><block><line><data>${{V}},${{Bad}}</data></line></block></tdc>",
       "expected": [
-        "20,false",
+        "2000,true",
+        "10,false",
+        "3000,true",
+        "3000,true",
         "1000,true",
-        "30,false",
-        "30,false",
-        "1000,true",
-        "20,false",
-        "1000,true",
+        "2000,true",
+        "10,false",
         "20,false"
       ]
     },
@@ -255,7 +255,7 @@
       "name": "number-single-value-anomaly",
       "description": "The point of the widening: anomaly on a numeric generator delivers the rate it declares, because every value is a number by construction",
       "config": "<tdc><env count=\"8\" seed=\"unit-test\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen type=\"number\" value=\"50\" anomaly=\"0.5\" anomaly_factor=\"10\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
-      "expected": ["500", "50", "500", "500", "500", "50", "50", "500"]
+      "expected": ["50", "50", "50", "500", "50", "500", "50", "500"]
     },
     {
       "name": "advanced-regex-named-group-and-conditional",

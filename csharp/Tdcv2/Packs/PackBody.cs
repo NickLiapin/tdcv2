@@ -227,15 +227,20 @@ public sealed record PackBody(
         bool weighted = HasWeightedChoice(gen);
         return (new PackBody(
             gen, Array.Empty<SequenceSpec>(), "", DefaultInject, null, Array.Empty<Draw>(),
-            weighted || Declared(gen.Attr("percent")), weighted), null);
+            weighted || SharesItsValues(gen), weighted), null);
     }
 
     /// <summary>Does this sequence of a body declare a share itself, wherever in it the share is written?</summary>
     internal static bool DeclaresAShare(SequenceSpec spec) =>
-        BodyWalk.GensOf(spec).Any(gen => HasWeightedChoice(gen) || Declared(gen.Attr("percent")))
+        BodyWalk.GensOf(spec).Any(gen => HasWeightedChoice(gen) || SharesItsValues(gen))
         || BodyWalk.MixesOf(spec).Any(mix => Declared(mix.Percent));
 
-    private static bool Declared(string? percent) => !Whitespace.IsBlank(percent);
+    /// <summary>The attributes of a generator that are a share of its values.</summary>
+    private static readonly string[] Shares = { "percent", "missing", "anomaly" };
+
+    private static bool SharesItsValues(Gen gen) => Shares.Any(name => Declared(gen.Attr(name)));
+
+    private static bool Declared(string? share) => !Whitespace.IsBlank(share);
 
     private static bool HasWeightedChoice(Gen gen) =>
         gen.Type == "advanced_regex" && AdvancedRegexGen.HasWeightedChoice(gen.Attr("value") ?? "");

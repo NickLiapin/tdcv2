@@ -31,8 +31,8 @@ internal sealed record DrawnAgain(string Stream, Firmness From, Action<Firmness>
 /// <para>
 /// Two kinds of the body's sequences stand firm. One that decides which rows another stands on — an
 /// <c>if=</c>, the subject of a <c>&lt;switch&gt;</c>, a <c>parent=</c> — for a row that moved to
-/// another branch would take a card its deck did not give it. And one with a flag column beside it,
-/// for the flag says whether THIS draw was an anomaly.
+/// another branch would take a card its deck did not give it. And one whose value decides by itself
+/// whether it goes missing, for another value may be answered otherwise.
 /// </para>
 /// <para>The port of the reference's <c>sequence/pack-redraw.ts</c>.</para>
 /// </remarks>
@@ -121,6 +121,8 @@ internal static class PackRedraw
         return body.Sequences
             .Where(spec => !firm.Contains(spec))
             .SelectMany(BodyWalk.GensOf)
+            // A value that decides by itself whether it goes missing stands as it was drawn.
+            .Where(one => !BoundColumns.ReadsOwnValue(one.Attr("missing_when")))
             .Select(one => LaysOutBody(one, ctx) ? LoosestInBody(one, ctx) : LoosenessOf(one, ctx))
             .Aggregate(Firmness.Dealt, DistinctShares.Least);
     }
@@ -130,7 +132,7 @@ internal static class PackRedraw
     /// into.
     /// </summary>
     internal static Firmness LoosenessOf(Gen gen, MemoryEngine.Ctx ctx) =>
-        GroupMembers.HasFlag(gen) || LaysOutBody(gen, ctx) ? Firmness.Fixed
+        LaysOutBody(gen, ctx) ? Firmness.Fixed
         : DateOffset.IsOffset(gen.Type, gen.Attrs) ? OffsetLooseness(gen)
         : DistinctShares.FirmnessOf(gen, ctx);
 
@@ -283,41 +285,47 @@ internal static class PackRedraw
     }
 
     /// <summary>
-    /// What draws the cell of a row again in a column of a body, or null for a cell that stays.
+    /// A column of a body with <c>missing=</c>, its values drawn again.
     /// </summary>
     /// <remarks>
     /// No cell becomes blank, and one that is stays so while the cell of the pack has anything else
     /// to draw.
     /// </remarks>
+    /// <param name="gen">The generator as it is written.</param>
     /// <param name="was">The column as it was drawn first.</param>
-    internal static Func<int, Gen?> RedrawnGen(
-        Gen gen, StreamEngine.Built was, Firmness looseness, DrawnAgain again)
+    /// <param name="again">The redraw.</param>
+    /// <param name="redrawn">
+    /// Finishes the values drawn again with the modifiers of the generator it is given.
+    /// </param>
+    internal static FinishedColumn BlanksLast(
+        Gen gen, FinishedColumn was, DrawnAgain again, Func<Gen, FinishedColumn> redrawn)
     {
-        Func<string, bool> missed = DistinctRepair.MissingTextOf(gen);
-        // The blanks of a list belong to its elements, and those are drawn again with it.
-        Gen filled = Repeat.Parse(gen.Attrs) is not null
-            ? gen
-            : gen with { Attrs = NumberGen.WithoutMissing(gen.Attrs) };
-        return row =>
+        FinishedColumn drawn = redrawn(gen);
+
+        // The blanks of a list belong to its elements, and stay where they were dealt.
+        if (Repeat.Parse(gen.Attrs) is not null)
         {
-            if (was.Column(row) is not { } text)
+            return drawn;
+        }
+
+        Func<string, bool> missed = DistinctRepair.MissingTextOf(gen);
+        FinishedColumn filled = redrawn(
+            new Gen(gen.Type, NumberGen.WithoutMissing(gen.Attrs)) { Held = gen.Held });
+        return StreamModifiers.Printing(drawn, row =>
+        {
+            if (was.Column(row) is not { } text || !missed(text))
             {
-                return null;
+                return drawn;
             }
 
-            bool blank = missed(text);
             // Left blank by a condition, it is blank whatever is drawn.
-            if (blank && gen.Attrs.ContainsKey("missing_when"))
+            if (gen.Attrs.ContainsKey("missing_when"))
             {
-                return null;
+                return was;
             }
 
-            Firmness own = blank ? Firmness.Dealt : looseness;
-            again.Met(own);
-            return own < again.From
-                ? null
-                : DistinctShares.Keeping(
-                    filled, new Stays(was.PickAt?.Invoke(row), was.HeldAt?.Invoke(row)));
-        };
+            again.Met(Firmness.Dealt);
+            return again.From > Firmness.Dealt ? was : filled;
+        });
     }
 }

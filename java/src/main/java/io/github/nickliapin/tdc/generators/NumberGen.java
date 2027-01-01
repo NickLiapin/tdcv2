@@ -248,34 +248,6 @@ public final class NumberGen {
     }
   }
 
-  /**
-   * What a value is TURNED INTO after it is drawn: spiked, blanked, re-spelled. A length group's
-   * column applies these once, over the column, on the keyed {@code #anom}/{@code #miss} streams.
-   */
-  private static final java.util.Set<String> VALUE_MODIFIERS =
-      java.util.Set.of(
-          "anomaly", "anomaly_factor", "missing", "missing_as", "missing_when", "mask", "case");
-
-  /**
-   * The same attributes pinned to one length group, with {@code percent} dropped so the per-row
-   * build cannot re-run the split it has already lost the context for.
-   *
-   * <p>The modifiers are dropped too. The column applies them to the digits this build returns,
-   * and a build that applied them as well blanked and spiked twice: the streaming engine did, off
-   * two different streams — a mask printed its separator twice, {@code 32--42}, and {@code
-   * missing=} blanked about half the rows instead of the share asked for.
-   */
-  public static Map<String, String> pinLength(Map<String, String> attrs, LengthChoice group) {
-    return withoutModifiers(withLength(attrs, group));
-  }
-
-  /** The same attributes, the value left as it is drawn. */
-  public static Map<String, String> withoutModifiers(Map<String, String> attrs) {
-    Map<String, String> out = new java.util.LinkedHashMap<>(attrs);
-    out.keySet().removeAll(VALUE_MODIFIERS);
-    return out;
-  }
-
   /** The same attributes, which leave no cell blank. */
   public static Map<String, String> withoutMissing(Map<String, String> attrs) {
     Map<String, String> out = new java.util.LinkedHashMap<>(attrs);
@@ -283,7 +255,7 @@ public final class NumberGen {
     return out;
   }
 
-  /** The attributes held to ONE length group, modifiers and all: an element of a list takes its own. */
+  /** The same attributes held to one length group, with {@code percent} dropped. */
   public static Map<String, String> withLength(Map<String, String> attrs, LengthChoice group) {
     Map<String, String> out = new java.util.LinkedHashMap<>(attrs);
     out.remove("percent");

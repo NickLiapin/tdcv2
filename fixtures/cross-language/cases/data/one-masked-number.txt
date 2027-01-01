@@ -1,0 +1,5 @@
+---
+address: common.demo.one_masked_number
+generator: tdc
+---
+<gen type="number" value="100..999" mask="(xxx)"/>

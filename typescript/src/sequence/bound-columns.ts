@@ -59,8 +59,7 @@ export function tiesOfGen(gen: GenSpec, has: HasColumn, moves: HasColumn): RowTi
   // `_value` is the cell itself, so the truth is about the pair of them, and only the same values
   // beside it keep it. A fellow column that moves too keeps the truth by its value, unless it is
   // the only thing the condition reads: then the truth goes with it.
-  const byValue =
-    when !== undefined && columnsIn(when, (name) => name === MISSING_VALUE_NAME).length > 0;
+  const byValue = readsOwnValue(when);
   const held = byValue ? tested : new Set(tested).size > 1 ? tested.filter(moves) : [];
   return {
     columns: [...columns, ...held],
@@ -139,6 +138,10 @@ function conditionOf(gen: GenSpec): string | undefined {
   const missing = parseMissing(gen.attrs);
   return missing !== undefined && missing.p > 0 ? missing.when : undefined;
 }
+
+/** Does a `missing_when=` ask about the value it decides for? */
+export const readsOwnValue = (when: string | undefined): boolean =>
+  when !== undefined && columnsIn(when, (name) => name === MISSING_VALUE_NAME).length > 0;
 
 /** The attributes that hold an expression over the columns of the row, whatever the type. */
 const EXPRESSIONS = ['expr', 'filter'];

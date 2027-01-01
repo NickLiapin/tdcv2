@@ -12,7 +12,9 @@
  * it builds, and only for the members of a `<distinct>` or a `<uniq>` that have such a cell.
  */
 
-import { type Firmness, pickDeckOfGen } from './distinct-shares.js';
+import { readsOwnValue } from './bound-columns.js';
+import { missingTextOf } from './distinct-repair.js';
+import { type Firmness, FIXED, pickDeckOfGen } from './distinct-shares.js';
 import { dealsToElements, heldKey } from './held-elements.js';
 import { isSolePart } from './list-items.js';
 import type { KnownPacks } from './stream-refusals.js';
@@ -20,15 +22,15 @@ import { branchOf } from './switch-branches.js';
 import type { CasePart, CaseSpec, DealtPart, GenSpec, SequenceSpec, SwitchSpec } from './types.js';
 
 /** One part of a cell on the way its row took through the cases. */
-export type CellPart =
-  | { readonly kind: 'data'; readonly text: string }
-  | {
-      readonly kind: 'gen';
-      readonly gen: GenSpec;
-      readonly dealt: DealtPart | undefined;
-      /** Is it the whole of the value? */
-      readonly sole: boolean;
-    };
+export type CellPart = { readonly kind: 'data'; readonly text: string } | GenPart;
+
+export interface GenPart {
+  readonly kind: 'gen';
+  readonly gen: GenSpec;
+  readonly dealt: DealtPart | undefined;
+  /** Is it the whole of the value? */
+  readonly sole: boolean;
+}
 
 /** The parts of one cell. */
 export interface CellParts {
@@ -88,12 +90,26 @@ export function partsOfCell(
   return { parts, cases };
 }
 
-/** How loose the loosest generator of a cell is; 0 when there is none. */
+/**
+ * How loose a part of a cell is. Beside other parts, one that `missing=` left blank stays blank, and
+ * one that decides by its own value whether it goes missing stays as it was: no text of the whole
+ * cell would say that the share has moved.
+ */
+export function firmnessOfPart(
+  { gen, dealt, sole }: GenPart,
+  firmnessOfGen: (gen: GenSpec) => Firmness,
+): Firmness {
+  const blank = dealt !== undefined && missingTextOf([gen])(dealt.text);
+  const stands = !sole && (blank || readsOwnValue(gen.attrs['missing_when']));
+  return stands ? FIXED : firmnessOfGen(gen);
+}
+
+/** How loose the loosest generator of a cell is; `FIXED` when there is none. */
 export function loosest({ parts }: CellParts, firmnessOfGen: (gen: GenSpec) => Firmness): Firmness {
-  let most: Firmness = 0;
+  let most: Firmness = FIXED;
   for (const part of parts) {
     if (part.kind !== 'gen') continue;
-    const firmness = firmnessOfGen(part.gen);
+    const firmness = firmnessOfPart(part, firmnessOfGen);
     if (firmness > most) most = firmness;
   }
   return most;
@@ -104,7 +120,7 @@ export function keptOf(cell: CellParts, firmnessOfGen: (gen: GenSpec) => Firmnes
   const loose = loosest(cell, firmnessOfGen);
   const parts = cell.parts.map((part) => {
     if (part.kind === 'data') return part.text;
-    if (firmnessOfGen(part.gen) < loose) return part.dealt?.text;
+    if (firmnessOfPart(part, firmnessOfGen) < loose) return part.dealt?.text;
     return [part.dealt?.pick, heldKey(part.dealt?.held?.())];
   });
   return JSON.stringify([cell.cases, parts]);

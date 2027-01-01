@@ -453,18 +453,21 @@ pub(super) struct ParentCapable {
 }
 
 impl ParentCapable {
-    pub fn new(
-        deck: Rc<LaidDeck>,
-        over: Domain,
-        values: Arc<Vec<String>>,
-        unmodified: bool,
-    ) -> Self {
+    pub fn new(deck: Rc<LaidDeck>, over: Domain, values: Arc<Vec<String>>) -> Self {
         Self {
             values,
-            plain: unmodified && over.is_full(),
+            plain: over.is_full(),
             deck,
             over,
             rows: RefCell::new(HashMap::new()),
+        }
+    }
+
+    /// The same column where a row may print something else than the value it was dealt.
+    pub fn reworded(self) -> Self {
+        Self {
+            plain: false,
+            ..self
         }
     }
 

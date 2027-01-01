@@ -160,7 +160,6 @@ export function parentCapable(
   deckAt: () => Deck,
   over: Domain,
   values: readonly string[],
-  plain: boolean,
 ): ParentCapable {
   const split = (partOf: (value: string) => number, parts: number): Partition => {
     const partOfCard = values.map(partOf);
@@ -169,7 +168,7 @@ export function parentCapable(
   const rows = new Map<string, Domain>();
   return {
     values,
-    plain: plain && over.full,
+    plain: over.full,
     split,
     rowsOf: (value) => {
       let domain = rows.get(value);

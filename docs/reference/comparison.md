@@ -251,13 +251,13 @@ Two dates written **year first** are compared as dates. Write a date of your own
 ```
 due 2026-03-20, paid 2026-04-07: late
 due 2026-03-04, paid 2026-03-04: on time
-due 2026-03-18, paid 2026-03-20: late
+due 2026-03-18, paid : unpaid
 due 2026-03-16, paid 2026-03-17: late
 due 2026-03-20, paid 2026-03-06: on time
-due 2026-03-07, paid : unpaid
+due 2026-03-07, paid 2026-04-12: late
 ```
 
-An empty cell is neither before nor after any date, so the last row gets neither mark.
+An empty cell is neither before nor after any date, so the third row gets neither mark.
 
 | Written as | Read as a date |
 | :--------- | :------------- |
@@ -348,12 +348,12 @@ text `true` or `false`. Because `false` is falsy, the flag reads as a condition 
 `tdcv2 spike.tdc`
 
 ```
-89 Spike=false
+1780 Spike=true OUTLIER ===true
 30 Spike=false
 76 Spike=false
-47 Spike=false
-1500 Spike=true OUTLIER ===true
-1000 Spike=true OUTLIER ===true
+940 Spike=true OUTLIER ===true
+75 Spike=false
+50 Spike=false
 ```
 
 Note the third marker: `Spike == true` never appears. `==` compares **numbers**, and neither

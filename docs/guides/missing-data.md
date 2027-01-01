@@ -42,11 +42,14 @@ share of values that become empty:
 <gen type="number" value="30000..90000" missing="0.3"/>
 ```
 
-Roughly 30% of the incomes come out empty; the rest are ordinary numbers.
+Exactly 30% of the incomes come out empty, 300 rows in every 1,000; the rest are
+ordinary numbers.
 
-Each value is dropped **independently** with that probability. In statistics this
-is called **MCAR** — Missing Completely At Random — the blanks fall without regard
-to any other field or to the value itself.
+The share is dealt the way [`percent=`](../core-concepts/determinism.md#top) is:
+`missing="0.3"` is 3 blanks in every 10 rows, `missing="0.25"` is 25 in every 100, and
+only the order inside is random. Which rows go blank has nothing to do with any other
+field or with the value itself. In statistics this is called **MCAR** — Missing
+Completely At Random.
 
 By default a missing value is an **empty string**. Want your own marker (`NULL`,
 `NA`, `—`)? Set `missing_as` — [see below](#a-visible-marker--missing_as).
@@ -75,20 +78,19 @@ both columns line up row for row and you see exactly what dropped out:
 
 ```
 full=Austin | holey=Austin
-full=Denver | holey=
+full=Denver | holey=Denver
 full=Boston | holey=
 full=Seattle | holey=
 full=Chicago | holey=Chicago
 full=Dallas | holey=Dallas
 full=Portland | holey=Portland
-full=Miami | holey=Miami
+full=Miami | holey=
 ```
 
-Everything is in place on the left; on the right, the **same** rows — but `Denver`,
-`Boston`, and `Seattle` have vanished. The value wasn't swapped for another one, and
-nothing shifted up to fill the gap: the cell became empty. (On 8 rows at
-`missing="0.4"` three dropped — the share is random, and on a small sample the spread
-is wide.)
+Everything is in place on the left; on the right, the **same** rows — but `Boston`,
+`Seattle`, and `Miami` have vanished. The value wasn't swapped for another one, and
+nothing shifted up to fill the gap: the cell became empty. (`missing="0.4"` is 4 blanks
+in every 10 rows. This run stops after 8, and 3 of the 4 have come by then.)
 
 ## A visible marker — `missing_as`
 
@@ -121,17 +123,17 @@ the column name, not by the marker); only what fills the hole changes:
 
 ```
 full=Austin | holey=Austin
-full=Denver | holey=NULL
+full=Denver | holey=Denver
 full=Boston | holey=NULL
 full=Seattle | holey=NULL
 full=Chicago | holey=Chicago
 full=Dallas | holey=Dallas
 full=Portland | holey=Portland
-full=Miami | holey=Miami
+full=Miami | holey=NULL
 ```
 
-The holes are on the same rows — 2, 3 and 4 — as before, where `Denver`, `Boston` and
-`Seattle` were: adding the marker moved nothing. Set `missing_as="—"` or
+The holes are on the same rows — 3, 4 and 8 — as before, where `Boston`, `Seattle` and
+`Miami` were: adding the marker moved nothing. Set `missing_as="—"` or
 `missing_as="NA"` and you get your own marker in the same places.
 
 ## How many holes — varying the rate
@@ -155,33 +157,31 @@ in place, `[]` is a hole. Three columns, 20 rows:
 `tdcv2 rates.tdc (count=20, seed=demo)`
 
 ```
-0.1:[X]  0.3:[X]  0.6:[]
-0.1:[X]  0.3:[]  0.6:[X]
-0.1:[X]  0.3:[X]  0.6:[X]
-0.1:[X]  0.3:[]  0.6:[X]
 0.1:[X]  0.3:[]  0.6:[]
-0.1:[X]  0.3:[]  0.6:[X]
+0.1:[X]  0.3:[X]  0.6:[X]
+0.1:[X]  0.3:[X]  0.6:[X]
+0.1:[X]  0.3:[X]  0.6:[X]
+0.1:[X]  0.3:[X]  0.6:[X]
+0.1:[X]  0.3:[]  0.6:[]
 0.1:[X]  0.3:[X]  0.6:[]
+0.1:[X]  0.3:[X]  0.6:[]
+0.1:[X]  0.3:[]  0.6:[]
 0.1:[]  0.3:[X]  0.6:[]
-0.1:[X]  0.3:[X]  0.6:[]
 0.1:[X]  0.3:[X]  0.6:[X]
-0.1:[]  0.3:[X]  0.6:[X]
-0.1:[X]  0.3:[X]  0.6:[X]
-0.1:[X]  0.3:[X]  0.6:[]
-0.1:[X]  0.3:[X]  0.6:[]
 0.1:[X]  0.3:[]  0.6:[]
+0.1:[X]  0.3:[]  0.6:[]
+0.1:[X]  0.3:[X]  0.6:[X]
+0.1:[X]  0.3:[X]  0.6:[X]
+0.1:[]  0.3:[]  0.6:[]
 0.1:[X]  0.3:[X]  0.6:[]
 0.1:[X]  0.3:[X]  0.6:[X]
-0.1:[X]  0.3:[X]  0.6:[X]
 0.1:[X]  0.3:[X]  0.6:[]
-0.1:[X]  0.3:[X]  0.6:[X]
+0.1:[X]  0.3:[X]  0.6:[]
 ```
 
-Count the empty `[]` down each column: `0.1` → 2 holes out of 20, `0.3` → 5,
-`0.6` → 10. Raise the rate and the holes multiply. The rate × 20 would be
-2 / 6 / 12, and only the first column landed on it: each value is dropped
-independently, so over 20 rows the count varies around the expected number
-rather than hitting it. Over 20,000 rows it lands much closer.
+Count the empty `[]` down each column: `0.1` → 2 holes out of 20, `0.3` → 6,
+`0.6` → 12. That is the rate × 20 in every column, and each ten rows hold half of it:
+1, 3 and 6.
 
 ## Missing across several fields
 
@@ -204,17 +204,17 @@ name (no blanks), a phone (`missing="0.3"`, marker `N/A`), and an income
 `tdcv2 record.tdc (count=8, seed=s)`
 
 ```
-Anthony | phone: +1 (555) 089-7092 | income: 36224
-Matthew | phone: N/A | income:
-Braxton | phone: +1 (555) 282-4014 | income: 31892
+Anthony | phone: +1 (555) 089-7092 | income:
+Matthew | phone: +1 (555) 252-9532 | income: 52363
+Braxton | phone: +1 (555) 282-4014 | income:
 Chad | phone: N/A | income: 81167
-Jerry | phone: +1 (555) 875-8296 | income: 48098
-Samuel | phone: +1 (555) 280-1932 | income:
-Dalton | phone: +1 (555) 921-5736 | income:
-Clarence | phone: +1 (555) 807-0083 | income: 54117
+Jerry | phone: N/A | income: 48098
+Samuel | phone: +1 (555) 280-1932 | income: 50934
+Dalton | phone: +1 (555) 921-5736 | income: 70955
+Clarence | phone: N/A | income: 54117
 ```
 
-Rows 2 and 4 have `N/A` for the phone; rows 2, 6, and 7 have an empty income (the default
+Rows 4, 5, and 8 have `N/A` for the phone; rows 1 and 3 have an empty income (the default
 marker is nothing at all). The blanks in the two fields are **independent**: a hole in
 one column tells you nothing about the other.
 
@@ -227,8 +227,8 @@ predicted about them.
 
 `missing_when="…"` adds the other two. It is a condition, written in the same
 [expression language](../reference/expressions.md#top) as `if=`, and it decides
-which rows are **eligible** at all. `missing="p"` still decides how often an
-eligible row actually goes blank.
+which rows are **eligible** at all. `missing="p"` is then the share of the eligible
+rows, not of the whole file: with `0.8`, 8 of every 10 rows the condition picks go blank.
 
 | What you write | What it is called | Where the hole comes from |
 | --- | --- | --- |
@@ -257,14 +257,15 @@ your pipeline is most likely to get wrong.
 age: 66 | income: 33520
 age: 56 | income: 76606
 age: 28 | income: NULL
-age: 26 | income: NULL
+age: 26 | income: 62806
 age: 67 | income: 40610
 age: 33 | income: 86092
 age: 68 | income: 86789
 age: 18 | income: NULL
 ```
 
-Every blank sits on a row under 30; nobody older lost their income. `Age` is read
+Every blank sits on a row under 30; nobody older lost their income. One of the three rows
+under 30 kept theirs: `0.8` leaves 2 in every 10 of them alone. `Age` is read
 exactly the way `if="Age < 30"` would read it, so the same rules apply: the column
 must be declared **above** the one that names it.
 
@@ -286,16 +287,16 @@ what the blank would have hidden. It is a name the language provides, like
 income: NULL
 income: 53006
 income: 52544
-income: NULL
+income: 76265
 income: 52481
 income: NULL
 income: NULL
 income: 35921
 ```
 
-Every surviving income is under 60,000. The high earners are the ones who did not
-answer — which is exactly the bias MNAR names, and exactly what a model trained on
-the visible rows cannot see.
+Every blank stands where an income over 60,000 was, and only one such income survived. The
+high earners are the ones who did not answer — which is exactly the bias MNAR names, and
+exactly what a model trained on the visible rows cannot see.
 
 `_value` is the value **after** [`anomaly=`](anomalies.md#top) has run, because that
 is the value the row would have carried. So `missing_when="_value > 150000"`
@@ -320,6 +321,10 @@ blanked cell has no spike left to label.
 - **Deterministic.** The same `seed` produces the same blanks — see
   [Determinism & proportions](../core-concepts/determinism.md#top). One "holey"
   dataset reproduces byte for byte, run after run.
+- **Of the rows the column has.** In a column with `parent=`, or in a `<case>`, the share
+  is counted over the rows that reach it: `missing="0.3"` there is 3 blanks in every 10 of
+  them. In a column with [`repeat=`](../constructs/multiple-values.md#top) it is counted over
+  the elements of the lists.
 - **Every engine, any volume.** Blanks are decided by row number, so memory
   doesn't grow with the dataset — see
   [Large outputs & streaming](large-outputs.md#top).

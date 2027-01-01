@@ -39,17 +39,6 @@ internal static class PerRow
     };
 
     /// <summary>
-    /// Types the streaming engine builds INLINE — it reads the row's position rather than
-    /// deriving a value from the row — and whose <c>anomaly=</c>/<c>missing=</c> draws it
-    /// therefore takes from dedicated <c>#anom</c> and <c>#miss</c> streams instead of from the
-    /// generator's own.
-    /// </summary>
-    internal static readonly HashSet<string> InlineAnomalyTypes = new(StringComparer.Ordinal)
-    {
-        "text", "increment", "decrement", "timeseries", "pattern",
-    };
-
-    /// <summary>
     /// The column a build belongs to: the seed it derives from, its name on the wire, and — when
     /// it does not cover every row — the ABSOLUTE row each drawn position belongs to.
     /// </summary>
@@ -162,6 +151,10 @@ internal static class PerRow
         return !attrs.ContainsKey("repeat");
     }
 
+    /// <summary>What a layout is keyed by.</summary>
+    /// <param name="Keyed">Are they the column's own, or drawn?</param>
+    internal readonly record struct Draws(string Seed, string Id, bool Keyed);
+
     /// <summary>
     /// The seed and stream a layout is keyed by, and whether they are the column's own.
     /// </summary>
@@ -174,25 +167,18 @@ internal static class PerRow
     /// Drawn from the row's own stream, the key is the row's, and a deck dealt once is an exactly
     /// weighted pick.
     /// </remarks>
-    internal static (string Seed, string Id, bool Keyed) LayoutDraws(
-        Stream? stream, bool oneRow, int count, Sfc32 prng)
+    internal static Draws LayoutDraws(Stream? stream, bool oneRow, int count, Sfc32 prng)
     {
         if (stream is not null && !(oneRow && count == 1))
         {
-            return (stream.Seed, stream.Id, true);
+            return new Draws(stream.Seed, stream.Id, true);
         }
 
         // An sfc32 draw is a 32-bit integer over 2^32, so this is that integer exactly.
         uint drawn = (uint)(prng.Next() * 4294967296.0);
-        return (drawn.ToString(System.Globalization.CultureInfo.InvariantCulture), "#drawn", false);
+        return new Draws(
+            drawn.ToString(System.Globalization.CultureInfo.InvariantCulture), "#drawn", false);
     }
-
-    /// <summary>
-    /// The key a deck with no column of its own is dealt with: one draw, read as the 32-bit
-    /// integer it is.
-    /// </summary>
-    internal static int DrawnKey(Sfc32 prng) =>
-        unchecked((int)(uint)(prng.Next() * 4294967296.0));
 
     /// <summary>Whether a layout over <paramref name="count"/> positions is dealt whole-run.</summary>
     /// <remarks>
@@ -251,13 +237,6 @@ internal static class PerRow
 
         return result;
     }
-
-    /// <summary>
-    /// The uniform of row <paramref name="row"/> on one of the column's own purpose streams
-    /// (<c>#anom</c>, <c>#miss</c>).
-    /// </summary>
-    internal static double PurposeDraw(Stream stream, string purpose, int row) =>
-        Seekable.Uniforms(stream.Seed, stream.Id + purpose, row, 1)[0];
 
     /// <summary>The generator a single row draws from.</summary>
     internal static Sfc32 RowGenerator(Stream stream, int row) =>

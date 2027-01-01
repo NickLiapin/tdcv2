@@ -2,6 +2,7 @@ package io.github.nickliapin.tdc.engine;
 
 import io.github.nickliapin.tdc.compute.Compute;
 import io.github.nickliapin.tdc.date.DateStep;
+import io.github.nickliapin.tdc.engine.StreamModifiers.FinishedColumn;
 import io.github.nickliapin.tdc.format.Interpolate;
 import io.github.nickliapin.tdc.generators.DateOffset;
 import io.github.nickliapin.tdc.generators.NumberGen;
@@ -20,7 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
-import java.util.function.IntFunction;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
@@ -36,8 +37,8 @@ import java.util.function.Predicate;
  *
  * <p>Two kinds of the body's sequences stand firm. One that decides which rows another stands on —
  * an {@code if=}, the subject of a {@code <switch>}, a {@code parent=} — for a row that moved to
- * another branch would take a card its deck did not give it. And one with a flag column beside it,
- * for the flag says whether THIS draw was an anomaly.
+ * another branch would take a card its deck did not give it. And one whose value decides by itself
+ * whether it goes missing, for another value may be answered otherwise.
  *
  * <p>The port of the reference's {@code sequence/pack-redraw.ts}.
  */
@@ -130,6 +131,10 @@ final class PackRedraw {
         continue;
       }
       for (Config.Gen one : BodyWalk.gensOf(spec)) {
+        // A value that decides by itself whether it goes missing stands as it was drawn.
+        if (BoundColumns.readsOwnValue(one.attrs().get("missing_when"))) {
+          continue;
+        }
         // A pack in the body that keeps a share of its own is as loose as what is loose in it.
         loosest =
             loosest.or(laysOutBody(one, known) ? loosestInBody(one, known) : loosenessOf(one, known));
@@ -143,7 +148,7 @@ final class PackRedraw {
    * into.
    */
   static Firmness loosenessOf(Config.Gen gen, DistinctShares.Lists known) {
-    if (GroupMembers.hasFlag(gen) || laysOutBody(gen, known)) {
+    if (laysOutBody(gen, known)) {
       return Firmness.FIXED;
     }
     return DateOffset.isOffset(gen) ? offsetLooseness(gen) : DistinctShares.firmnessOf(gen, known);
@@ -284,39 +289,39 @@ final class PackRedraw {
   }
 
   /**
-   * What draws the cell of a row again in a column of a body, or null for a cell that stays. No cell
-   * becomes blank, and one that is stays so while the cell of the pack has anything else to draw.
+   * A column of a body with {@code missing=}, its values drawn again. No cell becomes blank, and one
+   * that is stays so while the cell of the pack has anything else to draw.
    *
    * @param was the column as it was drawn first
+   * @param redrawn finishes the values drawn again with the modifiers of the generator it is given
    */
-  static IntFunction<Config.Gen> redrawnGen(
-      Config.Gen gen, StreamEngine.Built was, Firmness looseness, DrawnAgain again) {
+  static FinishedColumn blanksLast(
+      Config.Gen gen,
+      FinishedColumn was,
+      DrawnAgain again,
+      Function<Config.Gen, FinishedColumn> redrawn) {
+    FinishedColumn drawn = redrawn.apply(gen);
+    // The blanks of a list belong to its elements, and stay where they were dealt.
+    if (Repeat.parse(gen.attrs()) != null) {
+      return drawn;
+    }
     Predicate<String> missed = DistinctRepair.missingTextOf(List.of(gen));
-    // The blanks of a list belong to its elements, and those are drawn again with it.
-    Config.Gen filled =
-        Repeat.parse(gen.attrs()) != null
-            ? gen
-            : new Config.Gen(gen.type(), NumberGen.withoutMissing(gen.attrs()), gen.held());
-    return row -> {
-      String text = was.column().valueAt(row);
-      if (text == null) {
-        return null;
-      }
-      boolean blank = missed.test(text);
-      // Left blank by a condition, it is blank whatever is drawn.
-      if (blank && gen.attrs().containsKey("missing_when")) {
-        return null;
-      }
-      Firmness own = blank ? Firmness.DEALT : looseness;
-      again.met().accept(own);
-      if (own.compareTo(again.from()) < 0) {
-        return null;
-      }
-      return DistinctShares.keeping(
-          filled,
-          new DistinctShares.Stays(
-              was.pickAt() == null ? null : was.pickAt().apply(row),
-              was.heldAt() == null ? null : was.heldAt().apply(row)));
-    };
+    FinishedColumn filled =
+        redrawn.apply(
+            new Config.Gen(gen.type(), NumberGen.withoutMissing(gen.attrs()), gen.held()));
+    return StreamModifiers.printing(
+        drawn,
+        row -> {
+          String text = was.column().valueAt(row);
+          if (text == null || !missed.test(text)) {
+            return drawn;
+          }
+          // Left blank by a condition, it is blank whatever is drawn.
+          if (gen.attrs().containsKey("missing_when")) {
+            return was;
+          }
+          again.met().accept(Firmness.DEALT);
+          return again.from().compareTo(Firmness.DEALT) > 0 ? was : filled;
+        });
   }
 }

@@ -38,7 +38,7 @@ export interface BranchValues {
  * declared before this one.
  */
 export function ifBranchValues(
-  branches: readonly CondBranch[],
+  branches: readonly Pick<CondBranch, 'cond'>[],
   k: number,
   valuesOf: (column: string) => readonly string[] | undefined,
   isColumn: (name: string) => boolean,

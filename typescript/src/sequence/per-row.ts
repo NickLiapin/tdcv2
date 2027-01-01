@@ -21,6 +21,7 @@ import {
   type Deck,
 } from '../distribution/deck.js';
 import { permuteKey } from '../prng/permute.js';
+import { createPrng } from '../prng/prng.js';
 
 import { advancedRegexHasWeightedChoice } from '../generators/advanced-regex.js';
 import { resolvePackAddress } from '../data-pack/locales.js';
@@ -224,35 +225,16 @@ export function redrawCtx(
 }
 
 /**
- * Types the streaming engine builds INLINE — it reads the row's position rather
- * than deriving a value from the row — and whose `anomaly=`/`missing=` draws it
- * therefore takes from dedicated `#anom` and `#miss` streams instead of from
- * the generator's own. The in-memory engine has to key those two the same way.
+ * The stream a WHOLE-COLUMN draw takes — `uniq="true"` without replacement — when the run has a
+ * seed: its own, named after the column. It used to be the stream the in-memory engine threads
+ * through the whole config, so a ranged date offset declared above moved every value of it.
  */
-export const INLINE_ANOMALY_TYPES: ReadonlySet<string> = new Set([
-  'text',
-  'increment',
-  'decrement',
-  'timeseries',
-  'pattern',
-]);
-
-/**
- * Whether this build takes its `anomaly=`/`missing=` draws off the column's `#anom` and
- * `#miss` streams, keyed by the row, rather than off the PRNG it was handed.
- *
- * The inline types always do. So does every column built WHOLE — a pack, a file, a share
- * declared inside a pack body, a number's length groups, a walk in order — because the
- * streaming engines lay those out and then apply both modifiers on the keyed streams, a row
- * at a time. Only a one-row build draws them off its own PRNG: that PRNG is the row's
- * seekable stream, which is exactly what the streaming engines hand the same build.
- *
- * An http column is the exception that is not laid out: the streaming engines resolve it a
- * row at a time through the one-row build, so its modifiers follow that build's stream.
- */
-export function keysModifierDraws(gen: GenSpec, ctx: SequenceBuildContext): boolean {
-  if (INLINE_ANOMALY_TYPES.has(gen.type)) return true;
-  return ctx.perRow !== true && gen.type !== 'http';
+export function ownStream(
+  ctx: SequenceBuildContext,
+  column: string,
+  fallback: () => number,
+): () => number {
+  return ctx.seed === undefined ? fallback : createPrng(`${ctx.seed}|${column}|uniq`);
 }
 
 /**

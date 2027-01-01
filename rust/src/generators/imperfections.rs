@@ -1,22 +1,28 @@
 //! The two things real data has that generated data usually does not: gaps and
 //! outliers.
 //!
-//! Both are attributes on any `<gen>` rather than generator types of their own,
-//! because both apply to whatever the generator produced. They run as a pass
-//! over the finished column, **anomaly first and missing second** — so a value
-//! can be spiked and then blanked, and a blanked value is never spiked
-//! afterwards.
+//! Both are attributes on any `<gen>` rather than generator types of their own, because both apply
+//! to whatever the generator produced: **anomaly first and missing second**, so a value can be
+//! spiked and then blanked, and a blanked value is never spiked afterwards.
 //!
-//! Each takes exactly one draw per row when it is active and none at all when it
-//! is not. That is what lets a config add `missing="0.1"` to one column without
-//! changing any other.
+//! Each is an exact share of the values, dealt from a deck of the column's own
+//! ([`modifiers`](crate::engine::modifiers)): 300 of 1000 are blank under `missing="0.3"`, on every
+//! engine. What is here is the reading of the attributes, and what a spike makes of a number.
+//!
+//! `missing_when=` decides which rows are eligible, and that one attribute is the whole difference
+//! between the three mechanisms the literature names:
+//!
+//! ```text
+//! MCAR  missing="0.2"                                   every row eligible
+//! MAR   missing="0.4" missing_when="Age < 30"           eligibility from ANOTHER column
+//! MNAR  missing="0.5" missing_when="_value > 150000"    from the value itself
+//! ```
 
 use std::collections::BTreeMap;
 
 use super::accumulate;
 use crate::engine::{invalid, EngineResult};
 use crate::format::whitespace::Trimmed;
-use crate::prng::Sfc32;
 
 const DEFAULT_FACTOR: f64 = 10.0;
 
@@ -27,7 +33,7 @@ const DEFAULT_FACTOR: f64 = 10.0;
 /// is what keeps it from colliding with a column.
 pub const MISSING_VALUE_NAME: &str = "_value";
 
-/// `missing="p"` with an optional `missing_as="NULL"` and `missing_when="..."`.
+/// `missing="p"`, an exact share of the values, with an optional `missing_as="NULL"` and `missing_when="..."`.
 #[derive(Clone, Debug)]
 pub struct Missing {
     pub probability: f64,
@@ -40,7 +46,7 @@ pub struct Missing {
     pub when: Option<String>,
 }
 
-/// `anomaly="p"` with an optional `anomaly_factor="10"`.
+/// `anomaly="p"`, an exact share of the values, with an optional `anomaly_factor="10"`.
 #[derive(Clone, Copy, Debug)]
 pub struct Anomaly {
     pub probability: f64,
@@ -92,87 +98,6 @@ pub fn parse_anomaly(attrs: &BTreeMap<String, String>) -> EngineResult<Option<An
         probability: p,
         factor,
     }))
-}
-
-/// Blank each ELIGIBLE value with the given probability.
-///
-/// Real datasets have holes, and code that has only ever seen complete data
-/// tends to fall over on the first one. `missing_when=` decides which rows are
-/// eligible, and that one attribute is the whole difference between the three
-/// mechanisms the literature names:
-///
-/// ```text
-/// MCAR  missing="0.2"                                   every row eligible
-/// MAR   missing="0.4" missing_when="Age < 30"           eligibility from ANOTHER column
-/// MNAR  missing="0.5" missing_when="_value > 150000"    from the value itself
-/// ```
-///
-/// `eligible` absent means every row is — MCAR. **The draw is made only for an
-/// eligible row**, and that is deliberate: drawing for every row and discarding
-/// the result would spend a number per row on a column that may never blank, and
-/// would make the eligible rows' randomness depend on how many ineligible ones
-/// came before — so widening a condition would change rows it does not cover.
-pub fn apply_missing(
-    values: &mut [String],
-    spec: &Missing,
-    prng: &mut Sfc32,
-    mut eligible: Option<&mut dyn FnMut(usize, &str) -> EngineResult<bool>>,
-) -> EngineResult<()> {
-    if spec.probability <= 0.0 {
-        // No draws at all when nothing can go missing, so `missing="0"` costs
-        // nothing — and adding it does not move any later column.
-        return Ok(());
-    }
-    for (i, value) in values.iter_mut().enumerate() {
-        if let Some(covered) = eligible.as_deref_mut() {
-            if !covered(i, value)? {
-                continue;
-            }
-        }
-        if prng.next() < spec.probability {
-            value.clone_from(&spec.token);
-        }
-    }
-    Ok(())
-}
-
-/// Multiply selected values out of their normal range, for testing detectors and
-/// pipelines against spikes.
-///
-/// A non-numeric value is selected but left alone: an outlier is a numeric idea,
-/// and there is nothing sensible to do to the word "Tuesday". `flags`, when
-/// supplied, records what HAPPENED — the printed value changed, see [`spike_of`] —
-/// as the reference records it and as the streaming engines decide it a row at a
-/// time. Recording the selection labelled a surname `true` beside the unchanged
-/// surname, which is training data for a detector that teaches it something false,
-/// and it made this engine disagree with the streaming ones on the same row.
-///
-/// Note that the draw happens on every row even when the probability is zero,
-/// unlike [`apply_missing`]. That asymmetry is the reference's and is kept: the
-/// two attributes are not symmetric in the stream, and matching one to the other
-/// would shift every column after an `anomaly="0"`.
-pub fn apply_anomaly(
-    values: &mut [String],
-    spec: Anomaly,
-    prng: &mut Sfc32,
-    mut flags: Option<&mut [bool]>,
-) {
-    for (i, value) in values.iter_mut().enumerate() {
-        let selected = spec.probability > 0.0 && prng.next() < spec.probability;
-        let outlier = if selected {
-            spike_of(value, spec.factor)
-        } else {
-            None
-        };
-        if let Some(flags) = flags.as_deref_mut() {
-            if let Some(flag) = flags.get_mut(i) {
-                *flag = outlier.is_some();
-            }
-        }
-        if let Some(outlier) = outlier {
-            *value = outlier;
-        }
-    }
 }
 
 /// Whether an anomaly may spike this value at all: it is a plain decimal.

@@ -641,31 +641,6 @@ pub fn weighted_length_choices(attrs: &BTreeMap<String, String>) -> Option<Vec<L
     (choices.len() > 1).then_some(choices)
 }
 
-/// What a value is TURNED INTO after it is drawn: spiked, blanked, re-spelled.
-const VALUE_MODIFIERS: [&str; 7] = [
-    "anomaly",
-    "anomaly_factor",
-    "missing",
-    "missing_as",
-    "missing_when",
-    "mask",
-    "case",
-];
-
-/// The same attributes with one length group pinned, for a row already assigned
-/// to it.
-///
-/// The modifiers are dropped too. The column applies them once to the digits this
-/// build returns, and a build that applied them as well blanked and spiked twice — the
-/// streaming engines did, off two different streams — so `mask="xx-xx*"` printed
-/// `32--42` and `missing="0.3"` blanked about half the rows.
-pub fn pin_length(
-    attrs: &BTreeMap<String, String>,
-    group: LengthChoice,
-) -> BTreeMap<String, String> {
-    without_modifiers(&with_length(attrs, group))
-}
-
 /// The same attributes, which leave no cell blank.
 pub fn without_missing(attrs: &BTreeMap<String, String>) -> BTreeMap<String, String> {
     let mut out = attrs.clone();
@@ -675,18 +650,7 @@ pub fn without_missing(attrs: &BTreeMap<String, String>) -> BTreeMap<String, Str
     out
 }
 
-/// The same attributes with nothing that re-spells or blanks the value once it is drawn.
-pub fn without_modifiers(attrs: &BTreeMap<String, String>) -> BTreeMap<String, String> {
-    attrs
-        .iter()
-        .filter(|(k, _)| !VALUE_MODIFIERS.contains(&k.as_str()))
-        .map(|(k, v)| (k.clone(), v.clone()))
-        .collect()
-}
-
 /// The same attributes held to one length group, with `percent` dropped.
-///
-/// Everything else stays: an element of a repeating column applies its own modifiers.
 pub fn with_length(
     attrs: &BTreeMap<String, String>,
     group: LengthChoice,

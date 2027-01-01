@@ -42,11 +42,14 @@ proporción de valores que quedan vacíos:
 <gen type="number" value="30000..90000" missing="0.3"/>
 ```
 
-Alrededor del 30% de los ingresos sale vacío; el resto son números ordinarios.
+Exactamente el 30% de los ingresos sale vacío, 300 filas de cada 1000; el resto son
+números ordinarios.
 
-Cada valor se descarta de forma **independiente** con esa probabilidad. En estadística
-esto se llama **MCAR** — Missing Completely At Random, «faltantes completamente al
-azar» — los huecos caen sin ninguna relación con otro campo ni con el valor mismo.
+La proporción se reparte igual que [`percent=`](../core-concepts/determinism.md#top):
+`missing="0.3"` son 3 vacíos en cada 10 filas, `missing="0.25"` son 25 en cada 100, y lo
+único aleatorio es el orden dentro de ellas. Qué filas quedan vacías no depende de ningún
+otro campo ni del valor mismo. En estadística esto se llama **MCAR** — Missing Completely
+At Random, «faltantes completamente al azar».
 
 Por omisión, un valor faltante es un **string vacío**. ¿Quiere su propio marcador
 (`NULL`, `NA`, `—`)? Use `missing_as` — [vea abajo](#un-marcador-visible--missing_as).
@@ -74,19 +77,19 @@ que las dos columnas se alinean fila por fila y usted ve exactamente qué se cay
 
 ```
 full=Toluca | holey=Toluca
-full=Mérida | holey=Mérida
-full=Colima | holey=
+full=Mérida | holey=
+full=Colima | holey=Colima
 full=Puebla | holey=
 full=Durango | holey=Durango
 full=Morelia | holey=Morelia
-full=Tijuana | holey=Tijuana
+full=Tijuana | holey=
 full=Cancún | holey=Cancún
 ```
 
-A la izquierda todo está en su lugar; a la derecha **las mismas** filas, pero `Colima` y
-`Puebla` desaparecieron. El valor no se cambió por otro ni se recorrió hacia arriba:
-simplemente quedó vacío. (En 8 filas con `missing="0.4"` se cayeron dos — la proporción
-es aleatoria, y en una muestra chica la dispersión es amplia.)
+A la izquierda todo está en su lugar; a la derecha **las mismas** filas, pero `Mérida`,
+`Puebla` y `Tijuana` desaparecieron. El valor no se cambió por otro ni se recorrió hacia
+arriba: simplemente quedó vacío. (`missing="0.4"` son 4 vacíos en cada 10 filas. Aquí hay
+8, y ya cayeron 3 de los 4.)
 
 ## Un marcador visible — `missing_as`
 
@@ -119,16 +122,16 @@ no el marcador); lo único que cambia es qué queda parado en el hueco:
 
 ```
 full=Toluca | holey=Toluca
-full=Mérida | holey=Mérida
-full=Colima | holey=NULL
+full=Mérida | holey=NULL
+full=Colima | holey=Colima
 full=Puebla | holey=NULL
 full=Durango | holey=Durango
 full=Morelia | holey=Morelia
-full=Tijuana | holey=Tijuana
+full=Tijuana | holey=NULL
 full=Cancún | holey=Cancún
 ```
 
-Los huecos están en las mismas filas 3 y 4 que antes, pero ahora se **ven**. Ponga
+Los huecos están en las mismas filas 2, 4 y 7 que antes, pero ahora se **ven**. Ponga
 `missing_as="—"` o `missing_as="NA"` y obtiene su propio marcador en los mismos lugares.
 
 ## Cuántos huecos — variando la tasa
@@ -152,33 +155,31 @@ presente, `[]` es un hueco. Tres columnas, 20 filas:
 `tdcv2 rates.tdc (count=20, seed=demo)`
 
 ```
-0.1:[X]  0.3:[X]  0.6:[]
-0.1:[X]  0.3:[]  0.6:[X]
-0.1:[X]  0.3:[X]  0.6:[X]
-0.1:[X]  0.3:[]  0.6:[X]
 0.1:[X]  0.3:[]  0.6:[]
-0.1:[X]  0.3:[]  0.6:[X]
+0.1:[X]  0.3:[X]  0.6:[X]
+0.1:[X]  0.3:[X]  0.6:[X]
+0.1:[X]  0.3:[X]  0.6:[X]
+0.1:[X]  0.3:[X]  0.6:[X]
+0.1:[X]  0.3:[]  0.6:[]
 0.1:[X]  0.3:[X]  0.6:[]
+0.1:[X]  0.3:[X]  0.6:[]
+0.1:[X]  0.3:[]  0.6:[]
 0.1:[]  0.3:[X]  0.6:[]
-0.1:[X]  0.3:[X]  0.6:[]
 0.1:[X]  0.3:[X]  0.6:[X]
-0.1:[]  0.3:[X]  0.6:[X]
-0.1:[X]  0.3:[X]  0.6:[X]
-0.1:[X]  0.3:[X]  0.6:[]
-0.1:[X]  0.3:[X]  0.6:[]
 0.1:[X]  0.3:[]  0.6:[]
+0.1:[X]  0.3:[]  0.6:[]
+0.1:[X]  0.3:[X]  0.6:[X]
+0.1:[X]  0.3:[X]  0.6:[X]
+0.1:[]  0.3:[]  0.6:[]
 0.1:[X]  0.3:[X]  0.6:[]
 0.1:[X]  0.3:[X]  0.6:[X]
-0.1:[X]  0.3:[X]  0.6:[X]
 0.1:[X]  0.3:[X]  0.6:[]
-0.1:[X]  0.3:[X]  0.6:[X]
+0.1:[X]  0.3:[X]  0.6:[]
 ```
 
-Cuente los `[]` vacíos de cada columna: `0.1` → 2 huecos de 20, `0.3` → 5, `0.6` → 10.
-Suba la tasa y los huecos se multiplican. La tasa × 20 daría 2 / 6 / 12, y solo la primera
-columna cayó justo ahí: como cada valor se descarta de forma independiente, el conteo sobre
-20 filas ronda la cifra esperada en vez de acertarla. Sobre 20 000 filas se acerca mucho
-más.
+Cuente los `[]` vacíos de cada columna: `0.1` → 2 huecos de 20, `0.3` → 6, `0.6` → 12.
+En cada columna es exactamente la tasa × 20, y a cada diez filas les toca la mitad: 1, 3 y
+6.
 
 ## Faltantes en varios campos
 
@@ -202,16 +203,16 @@ armado con tres campos: un nombre (sin vacíos), un teléfono (`missing="0.3"`, 
 
 ```
 Segismundo | phone: +52 55 0799-7766 | income:
-Álvaro | phone: N/A | income: 70687
+Álvaro | phone: +52 55 9080-9226 | income: 70687
 Dámaso | phone: N/A | income: 74842
-Primitivo | phone: +52 55 3252-0924 | income:
+Primitivo | phone: N/A | income: 82273
 Silvestre | phone: +52 55 6794-5318 | income:
 Severiano | phone: +52 55 5344-1029 | income: 55652
 Alfredo | phone: +52 55 1697-4757 | income: 45147
 Melitón | phone: +52 55 5547-3053 | income: 47706
 ```
 
-Las filas 2 y 3 traen `N/A` en el teléfono; las filas 1, 4 y 5 tienen el ingreso vacío (el
+Las filas 3 y 4 traen `N/A` en el teléfono; las filas 1 y 5 tienen el ingreso vacío (el
 marcador por omisión no es nada en absoluto). Los vacíos de los dos campos son
 **independientes**: un hueco en una columna no dice nada sobre la otra.
 
@@ -223,8 +224,9 @@ información, así que no enseñan nada ni se pueden predecir.
 
 `missing_when="…"` añade las otras dos. Es una condición escrita en el mismo
 [lenguaje de expresiones](../reference/expressions.md#top) que `if=`, y decide qué
-filas son **elegibles** siquiera. `missing="p"` sigue decidiendo con qué frecuencia
-una fila elegible se vacía de verdad.
+filas son **elegibles** siquiera. `missing="p"` es entonces la proporción de las filas
+elegibles, no de todo el archivo: con `0.8` se vacían 8 de cada 10 filas que la condición
+escoge.
 
 | Lo que escribe | Cómo se llama | De dónde viene el hueco |
 | --- | --- | --- |
@@ -253,14 +255,15 @@ probabilidades de equivocarse.
 age: 66 | income: 33520
 age: 56 | income: 76606
 age: 28 | income: NULL
-age: 26 | income: NULL
+age: 26 | income: 62806
 age: 67 | income: 40610
 age: 33 | income: 86092
 age: 68 | income: 86789
 age: 18 | income: NULL
 ```
 
-Cada vacío cae en una fila de menos de 30 años; nadie mayor perdió su ingreso.
+Cada vacío cae en una fila de menos de 30 años; nadie mayor perdió su ingreso. De las tres
+filas de menos de 30, una conservó el suyo: `0.8` deja en paz 2 de cada 10.
 `Age` se lee exactamente como la leería `if="Age < 30"`, así que valen las mismas
 reglas: la columna debe declararse **arriba** de la que la nombra.
 
@@ -282,16 +285,16 @@ como `_count` y `_last`; ninguna configuración lo declara.
 income: NULL
 income: 53006
 income: 52544
-income: NULL
+income: 76265
 income: 52481
 income: NULL
 income: NULL
 income: 35921
 ```
 
-Todos los ingresos que sobreviven están por debajo de 60 000. Los que ganan más
-son los que no contestaron — que es exactamente el sesgo que MNAR nombra, y
-exactamente lo que un modelo entrenado con las filas visibles no puede ver.
+Cada vacío está donde había un ingreso de más de 60 000, y solo uno de esos ingresos
+sobrevivió. Los que ganan más son los que no contestaron — que es exactamente el sesgo que
+MNAR nombra, y exactamente lo que un modelo entrenado con las filas visibles no puede ver.
 
 `_value` es el valor **después** de [`anomaly=`](anomalies.md#top), porque ese es el
 valor que la fila habría llevado. Así que `missing_when="_value > 150000"` junto a
@@ -316,6 +319,10 @@ acuerdo: una celda vaciada ya no tiene pico que etiquetar.
 - **Determinista.** El mismo `seed` produce los mismos vacíos — vea [Determinismo y
   proporciones](../core-concepts/determinism.md#top). Un dataset «agujerado» se reproduce
   byte por byte, corrida tras corrida.
+- **De las filas de la columna.** En una columna con `parent=`, o en un `<case>`, la
+  proporción se cuenta sobre las filas que llegan a ella: `missing="0.3"` son ahí 3 vacíos en
+  cada 10 de ellas. En una columna con [`repeat=`](../constructs/multiple-values.md#top) se
+  cuenta sobre los elementos de las listas.
 - **Cualquier motor, cualquier volumen.** Los vacíos se deciden por número de fila, así
   que la memoria no crece con el dataset — vea [Salidas grandes y
   streaming](large-outputs.md#top).

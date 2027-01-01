@@ -2,6 +2,7 @@ package io.github.nickliapin.tdc;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -182,34 +183,11 @@ class StatisticalVectorTest {
   }
 
   @Test
-  @DisplayName("missing blanks a row with the token it was given")
-  void missingValues() {
-    List<String> values = new ArrayList<>(List.of("a", "b", "c", "d", "e", "f"));
-    Imperfections.applyMissing(
-        values, Imperfections.parseMissing(attrs("missing", "0.4", "missing_as", "NULL")), prng());
-    assertEquals(List.of("a", "b", "c", "d", "NULL", "f"), values);
-  }
-
-  @Test
-  @DisplayName("missing=\"0\" takes no draws, so adding it changes nothing downstream")
-  void missingZeroTakesNoDraws() {
-    Prng.Sfc32 shared = prng();
-    List<String> values = new ArrayList<>(List.of("a", "b", "c"));
-    Imperfections.applyMissing(values, Imperfections.parseMissing(attrs("missing", "0")), shared);
-    assertEquals(List.of("a", "b", "c"), values);
-    // The stream is untouched, so the next draw is the first one.
-    assertEquals(prng().next(), shared.next());
-  }
-
-  @Test
-  @DisplayName("anomaly spikes the numbers it selects and flags every row it spiked")
-  void anomalies() {
-    List<String> values = new ArrayList<>(List.of("1", "2", "3", "4", "5", "x"));
-    boolean[] flags = new boolean[6];
-    Imperfections.applyAnomaly(
-        values, Imperfections.parseAnomaly(attrs("anomaly", "0.3")), prng(), flags);
-    assertEquals(List.of("1", "2", "3", "4", "50", "x"), values);
-    assertArrayEquals(new boolean[] {false, false, false, false, true, false}, flags);
+  @DisplayName("a spike multiplies a number and leaves any other text alone")
+  void spikes() {
+    assertEquals("50", Imperfections.spikeOf("5", 10));
+    assertNull(Imperfections.spikeOf("x", 10));
+    assertNull(Imperfections.spikeOf("0", 10));
   }
 
   @Test
@@ -252,9 +230,9 @@ class StatisticalVectorTest {
         blank++;
       }
     }
-    // Loose bounds on purpose: this asks whether the pieces are wired together, not whether the
-    // arithmetic is right — the vectors above already settled that.
+    // A loose bound on purpose: this asks whether the pieces are wired together, not whether the
+    // arithmetic is right — the vectors above already settled that. A share is exact.
     assertTrue(Math.abs(sum / 200 - 170) < 3, "mean height was " + sum / 200);
-    assertTrue(blank > 5 && blank < 40, "blanked " + blank + " of 200 at p=0.1");
+    assertEquals(20, blank);
   }
 }

@@ -7,7 +7,6 @@ import io.github.nickliapin.tdc.distribution.Deck;
 import io.github.nickliapin.tdc.engine.DistinctShares.Listed;
 import io.github.nickliapin.tdc.expr.Evaluate;
 import io.github.nickliapin.tdc.format.Interpolate;
-import io.github.nickliapin.tdc.format.Transforms;
 import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.generators.DateOffset;
 import io.github.nickliapin.tdc.generators.AdvancedRegexGen;
@@ -18,7 +17,6 @@ import io.github.nickliapin.tdc.generators.Quantile;
 import io.github.nickliapin.tdc.generators.HttpColumn;
 import io.github.nickliapin.tdc.generators.Accumulate;
 import io.github.nickliapin.tdc.generators.Stat;
-import io.github.nickliapin.tdc.generators.Imperfections;
 import io.github.nickliapin.tdc.generators.NumberGen;
 import io.github.nickliapin.tdc.generators.Repeat;
 import io.github.nickliapin.tdc.generators.RegexGen;
@@ -45,6 +43,7 @@ import java.math.BigInteger;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -54,6 +53,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /**
  * The in-memory engine: materialize every column up front, then render row by row.
@@ -1050,10 +1050,13 @@ public final class MemoryEngine {
                 uniqMembers,
                 new DistinctShares.Lists(packs, config, baseDir),
                 outer == null ? Long.MAX_VALUE : outer.mostMembers());
+    Map<String, List<Boolean>> eligible = new HashMap<>();
     PendingGroups groups =
         new PendingGroups(
             config,
-            name -> new PerRow.Keys(config.seed(), uniqMembers.contains(name), oneRow, joint));
+            name ->
+                new PerRow.Keys(
+                    config.seed(), uniqMembers.contains(name), oneRow, joint, eligible));
     for (int index = 0; index < specs.size(); index++) {
       groups.settle(index, config, columns, instants, count, packs, nowMillis, baseDir);
       Config.SequenceSpec spec = specs.get(index);
@@ -1066,7 +1069,8 @@ public final class MemoryEngine {
               config.seed(),
               uniqMembers.contains(spec.name()) || !Composed.uniqFields(spec).isEmpty(),
               oneRow,
-              joint);
+              joint,
+              eligible);
       int applicable = rows.size();
       // A pool built again for every row, standing among the sequences: it reads the columns
       // above it and the ones below read it, by its fields.
@@ -1418,30 +1422,15 @@ public final class MemoryEngine {
         continue;
       }
 
-      boolean[] anomalyFlags = new boolean[applicable];
-      Repeat.Spec repeat = Repeat.parse(spec.gen().attrs());
       PerRow.Stream stream = keys.stream(spec.name(), rows);
       String flagName = Whitespace.trim(spec.gen().attr("anomaly_flag", ""));
-      boolean flagNamed = !flagName.isEmpty();
-
-      // With `repeat` the anomaly label is a LIST parallel to the values, saying which ELEMENT
-      // spiked rather than merely that one did.
-      List<String> repeatFlags = null;
-      List<String> produced;
-      if (applicable == 0) {
-        produced = List.of();
-      } else if (repeat != null) {
-        repeatFlags = flagNamed ? new ArrayList<>() : null;
-        produced =
-            repeatValues(
-                spec.gen(), repeat, applicable, prng, packs, config, nowMillis, baseDir, rowLinks,
-                stream, Siblings.of(columns), repeatFlags);
-      } else {
-        produced =
-            columnValues(
-                spec.gen(), applicable, prng, packs, config, nowMillis, baseDir, rowLinks,
-                stream, anomalyFlags, kept.ofValue(), Siblings.of(columns));
-      }
+      String[] flags = flagName.isEmpty() ? null : noOutliers(applicable);
+      List<String> produced =
+          applicable == 0
+              ? List.of()
+              : columnValues(
+                  spec.gen(), applicable, prng, packs, config, nowMillis, baseDir, rowLinks,
+                  stream, flags, kept.ofValue(), Siblings.of(columns));
       kept.publish(instants, rows, count);
       columns.putDrawn(spec.name(), spec.gen(), spread(rows, produced, count));
       Config.Gen drawnGen = DrawnValues.drawnGen(spec, siblings);
@@ -1452,24 +1441,16 @@ public final class MemoryEngine {
                 ? List.of()
                 : columnValues(
                     drawnGen, applicable, prng, packs, config, nowMillis, baseDir, rowLinks,
-                    stream, null, Siblings.of(columns));
+                    stream, null, null, Siblings.of(columns));
         columns.put(DrawnValues.nameOf(spec.name()), spread(rows, drawn, count));
       }
 
-      if (flagNamed) {
+      if (flags != null) {
         // The ground-truth companion: which rows the run chose to spike. It shares the parent
         // mask, so the label is absent on exactly the rows the value is absent from — a
-        // detector trained on this cannot learn from a label the data never had.
-        List<String> flags;
-        if (repeatFlags != null) {
-          flags = repeatFlags;
-        } else {
-          flags = new ArrayList<>(applicable);
-          for (boolean on : anomalyFlags) {
-            flags.add(String.valueOf(on));
-          }
-        }
-        columns.put(flagName, spread(rows, flags, count));
+        // detector trained on this cannot learn from a label the data never had. With `repeat`
+        // the label is a LIST parallel to the values, saying which ELEMENT spiked.
+        columns.put(flagName, spread(rows, Arrays.asList(flags), count));
       }
     }
     groups.settle(specs.size(), config, columns, instants, count, packs, nowMillis, baseDir);
@@ -1687,7 +1668,7 @@ public final class MemoryEngine {
 
           @Override
           public SettledCells.Drawn parts(
-              DealtParts.Cell cell, Predicate<Config.Gen> holds, String stream, int row) {
+              DealtParts.Cell cell, Predicate<DealtParts.Part> holds, String stream, int row) {
             return loosestAgain(
                 cell, holds, packs, config, nowMillis, baseDir, Siblings.of(columns),
                 oneRow(stream, row));
@@ -2060,9 +2041,7 @@ public final class MemoryEngine {
         gen -> {
           List<Long> instant = new ArrayList<>(1);
           String value =
-              firstOf(
-                  oneRowValues(
-                      gen, prng, packs, config, nowMillis, baseDir, columns, stream, null, instant));
+              oneRowValue(gen, prng, packs, config, nowMillis, baseDir, columns, stream, instant);
           return new SettledCells.Drawn(value, ListItems.separator(gen), Instants.only(instant));
         };
     if (spec.gen() != null) {
@@ -2113,12 +2092,12 @@ public final class MemoryEngine {
   }
 
   /**
-   * A cell of several parts with the generators that {@code holds} names as they were, and the
+   * A cell of several parts with the ones that {@code holds} names as they were, and the
    * others drawn again. One method for every engine, as {@link #oneScalar}.
    */
   static SettledCells.Drawn loosestAgain(
       DealtParts.Cell cell,
-      Predicate<Config.Gen> holds,
+      Predicate<DealtParts.Part> holds,
       DataPacks packs,
       Config config,
       long nowMillis,
@@ -2133,15 +2112,14 @@ public final class MemoryEngine {
     for (DealtParts.Part part : cell.parts()) {
       if (part.gen() == null) {
         value.append(caseText(part.text(), config, columns, row));
-      } else if (holds.test(part.gen())) {
+      } else if (holds.test(part)) {
         value.append(part.text());
       } else {
         Config.Gen gen = DistinctShares.keeping(part.gen(), part.dealt().stays());
         value.append(
-            firstOf(
-                oneRowValues(
-                    gen, prng, packs, config, nowMillis, baseDir, columns, stream, null,
-                    part.sole() ? instant : null)));
+            oneRowValue(
+                gen, prng, packs, config, nowMillis, baseDir, columns, stream,
+                part.sole() ? instant : null));
         if (part.sole()) {
           separator = ListItems.separator(gen);
         }
@@ -2289,16 +2267,16 @@ public final class MemoryEngine {
           String seed = run.config().seed();
           int row = k < run.rows().size() ? run.rows().get(k) : k;
           List<Long> one = new ArrayList<>(1);
-          List<String> drawn =
-              oneRowValues(
+          String drawn =
+              oneRowValue(
                   keep == DistinctRepair.Keep.NOTHING
                       ? gen
                       : DistinctShares.keeping(gen, dealt.at(k)),
                   Seekable.generator(seed, stream, row), run.packs(), run.config(),
                   run.nowMillis(), run.baseDir(), run.others(),
-                  PerRow.Stream.oneRow(seed, stream, row).withInstants(run.instants()), null, one);
+                  PerRow.Stream.oneRow(seed, stream, row).withInstants(run.instants()), one);
           return new SettledCells.Drawn(
-              firstOf(drawn), ListItems.separator(gen), Instants.only(one));
+              drawn, ListItems.separator(gen), Instants.only(one));
         },
         GroupMembers.hasFlag(gen));
   }
@@ -2798,25 +2776,12 @@ public final class MemoryEngine {
           keys.stream(spec.name() + "#if" + b, rows)
               .withInstants(readerOf(instants));
       Siblings siblings = columns == null ? null : Siblings.of(columns);
-      Repeat.Spec repeat = BranchDerived.isRowLocal(gen) ? null : Repeat.parse(gen.attrs());
-      List<String> marked = new ArrayList<>(rows.size());
+      String[] marked = noOutliers(rows.size());
       List<Long> dates = Instants.collect(notes != null && notes.instants() != null);
-      List<String> produced;
-      if (repeat != null) {
-        produced =
-            repeatValues(
-                gen, repeat, rows.size(), prng, packs, config, nowMillis, baseDir, rowLinks,
-                stream, siblings, flagNames.get(b) == null ? null : marked);
-      } else {
-        boolean[] spiked = new boolean[rows.size()];
-        produced =
-            columnValues(
-                gen, rows.size(), prng, packs, config, nowMillis, baseDir, rowLinks, stream,
-                spiked, dates, siblings);
-        for (boolean on : spiked) {
-          marked.add(String.valueOf(on));
-        }
-      }
+      List<String> produced =
+          columnValues(
+              gen, rows.size(), prng, packs, config, nowMillis, baseDir, rowLinks, stream,
+              flagNames.get(b) == null ? null : marked, dates, siblings);
       CellNotes ofBranch = CellNotes.like(notes, rows.size());
       if (ofBranch != null) {
         ofBranch.made(gen, dates);
@@ -2825,7 +2790,7 @@ public final class MemoryEngine {
         String value = p < produced.size() ? produced.get(p) : null;
         values[rows.get(p)] = value == null ? "" : value;
         CellNotes.move(ofBranch, p, notes, rows.get(p));
-        marks[rows.get(p)] = p < marked.size() ? marked.get(p) : null;
+        marks[rows.get(p)] = marked[p];
       }
     }
 
@@ -2870,25 +2835,25 @@ public final class MemoryEngine {
     return Arrays.asList(values);
   }
 
+  /** The labels of a column no value of which has been spiked. */
+  private static String[] noOutliers(int count) {
+    String[] labels = new String[count];
+    Arrays.fill(labels, "false");
+    return labels;
+  }
+
   /**
-   * The passes that run over a finished column, in this order: outliers, then blanks, then
-   * formatting.
+   * {@code count} values of a generator: drawn, then spiked, blanked and spelled by the attributes
+   * that say so ({@link Modifiers}).
    *
-   * <p>The order is the contract. Spiking after blanking would multiply an empty string, and
-   * formatting before either would format a value that is about to be replaced.
-   */
-  /**
-   * One generator's finished values for a whole column, keyed the way the streaming engine keys
-   * them.
+   * <p>This is the in-memory engine's road; the streaming ones reach it a row at a time through
+   * {@link #oneRowValue}, with a generator that carries no such attribute.
    *
-   * <p>Three shapes, and which one applies is the streaming engine's own split: a LISTED column —
-   * a {@code text} list, a weighted file column, a weighted pack — is laid out exactly over the
-   * rows and permuted, never picked per row; an independent generator is built ROW BY ROW off
-   * {@code (seed, streamId, row)}, with the modifiers applied inside that loop so {@code anomaly=}
-   * spends the row's own draw; everything else keeps the older shape.
-   *
-   * <p>Without a {@code stream} — an inline generator, a nested pack body — all three collapse to
-   * the last, which is what those callers want.
+   * @param stream the column the build belongs to; null for an inline generator or a nested body
+   * @param flags holds a label for every value and takes what {@code anomaly_flag=} says of it —
+   *     for a list, one label per element; or null
+   * @param instants takes the date behind each cell, exactly one per value whichever build
+   *     answered; or null
    */
   static List<String> columnValues(
       Config.Gen gen,
@@ -2900,23 +2865,106 @@ public final class MemoryEngine {
       Path baseDir,
       Map<String, RowLinkPlan> rowLinks,
       PerRow.Stream stream,
-      boolean[] anomalyFlags,
+      String[] flags,
+      List<Long> instants,
       Siblings siblings) {
-    return columnValues(
-        gen, count, prng, packs, config, nowMillis, baseDir, rowLinks, stream, anomalyFlags,
-        null, siblings);
+    List<String> values =
+        finishedValues(
+            gen, count, prng, packs, config, nowMillis, baseDir, rowLinks, stream, flags, instants,
+            siblings);
+    Instants.fill(instants, count);
+    return values;
+  }
+
+  private static List<String> finishedValues(
+      Config.Gen gen,
+      int count,
+      Prng.Sfc32 prng,
+      DataPacks packs,
+      Config config,
+      long nowMillis,
+      Path baseDir,
+      Map<String, RowLinkPlan> rowLinks,
+      PerRow.Stream stream,
+      String[] flags,
+      List<Long> instants,
+      Siblings siblings) {
+    // A formula or a date offset in a branch reads the row's own columns; it has nothing to lay
+    // out and nothing of the per-row draw below to share.
+    if (BranchDerived.isRowLocal(gen)) {
+      return BranchDerived.values(gen, count, prng, config.locale(), stream, siblings, instants);
+    }
+    Modifiers own = Modifiers.of(gen);
+    Config.Gen bare = own == null ? gen : gen.bare();
+    Supplier<PerRow.Draws> keyOf = keyOnce(stream, count, prng);
+    Repeat.Spec repeat = Repeat.parse(gen.attrs());
+    if (repeat == null) {
+      List<String> raws =
+          drawnValues(
+              bare, count, prng, packs, config, nowMillis, baseDir, rowLinks, stream, instants,
+              siblings);
+      return own == null
+          ? raws
+          : own.finishValues(gen, raws, stream, siblings, keyOf, flags, instants);
+    }
+    java.util.function.IntFunction<Modifiers.RawList> listAt =
+        listsOf(
+            bare, repeat, count, prng, packs, config, nowMillis, baseDir, rowLinks, stream,
+            siblings, keyOf);
+    Modifiers finishing = own == null ? Modifiers.NONE : own;
+    List<String> out = new ArrayList<>(count);
+    Modifiers.FateDecks decks = null;
+    long start = 0;
+    for (int i = 0; i < count; i++) {
+      Modifiers.RawList drawn = listAt.apply(i);
+      // After the first list: a build that draws its key draws that of the lists first.
+      if (decks == null) {
+        decks = finishing.fateDecks(keyOf);
+      }
+      Modifiers.FinishedList finished = finishing.finishList(gen, repeat, drawn, decks, start);
+      start += drawn.raws().size();
+      out.add(Repeat.join(finished.texts(), repeat));
+      if (flags != null) {
+        flags[i] = finished.labels(repeat.separator());
+      }
+    }
+    return out;
   }
 
   /**
-   * A repeating generator's cells — a LIST per row — wherever the generator is written.
-   *
-   * <p>A {@code <gen>} inside a {@code <switch>} or {@code <mix>} branch repeats exactly as one
-   * at the top of a sequence. Only the sequence level used to reach the repeat code, so a
-   * branch's {@code repeat="1..3"} came out as one value a row on this engine — and on this engine
-   * alone, since the streaming one and the reference build the branch with the same code as any
-   * other column.
+   * The stream a column is laid out on, asked for when something is: a build with no column of its
+   * own draws it, once.
    */
-  static List<String> repeatValues(
+  private static Supplier<PerRow.Draws> keyOnce(
+      PerRow.Stream stream, int count, Prng.Sfc32 prng) {
+    return new Supplier<>() {
+      private PerRow.Draws key;
+
+      @Override
+      public PerRow.Draws get() {
+        if (key == null) {
+          key = PerRow.layoutDraws(stream, count, prng);
+        }
+        return key;
+      }
+    };
+  }
+
+  /** A template whose address a column completes, with the address of the one row written out. */
+  private static Config.Gen withAddress(
+      Config.Gen gen, DataPacks packs, Config config, PerRow.Stream stream, Siblings siblings) {
+    DynamicTemplate.Addresses addresses =
+        new DynamicTemplate.Addresses(gen, config.locale(), packs, siblings);
+    return addresses.genOf(addresses.at(stream.rowAt(0)));
+  }
+
+  /** Is this one row off a PRNG of its own, with no column to key anything by? */
+  private static boolean isLoneRow(PerRow.Stream stream) {
+    return stream != null && stream.id() == null && stream.oneRow();
+  }
+
+  /** The lists of a repeating column as they are drawn, asked for one after another. */
+  private static java.util.function.IntFunction<Modifiers.RawList> listsOf(
       Config.Gen gen,
       Repeat.Spec repeat,
       int count,
@@ -2928,127 +2976,126 @@ public final class MemoryEngine {
       Map<String, RowLinkPlan> rowLinks,
       PerRow.Stream stream,
       Siblings siblings,
-      List<String> flagTextOut) {
+      Supplier<PerRow.Draws> keyOf) {
+    boolean dynamic = DynamicAddress.isDynamicTemplate(gen);
+    if (!dynamic || isLoneRow(stream)) {
+      return drawnLists(
+          dynamic ? withAddress(gen, packs, config, stream, siblings) : gen,
+          repeat, count, prng, packs, config, nowMillis, baseDir, rowLinks, stream, siblings,
+          keyOf);
+    }
+    // The address is completed by a column: the lists of each address apart.
+    List<Supplier<Modifiers.RawList>> lists = new ArrayList<>(Collections.nCopies(count, null));
+    DynamicTemplate.Addresses addresses =
+        new DynamicTemplate.Addresses(gen, config.locale(), packs, siblings);
+    for (DynamicTemplate.Part part : DynamicTemplate.parts(gen, count, addresses, stream)) {
+      int size = part.positions().size();
+      java.util.function.IntFunction<Modifiers.RawList> listAt =
+          drawnLists(
+              part.gen(), repeat, size, prng, packs, config, nowMillis, baseDir, rowLinks,
+              part.stream(), siblings, keyOnce(part.stream(), size, prng));
+      for (int k = 0; k < size; k++) {
+        int at = k;
+        lists.set(part.positions().get(k), () -> listAt.apply(at));
+      }
+    }
+    return position -> lists.get(position).get();
+  }
+
+  /**
+   * The lists of a repeating column; {@code gen} carries no modifier. {@code keyOf} answers with the
+   * stream the column is laid out on; a walk in order never asks for it.
+   */
+  private static java.util.function.IntFunction<Modifiers.RawList> drawnLists(
+      Config.Gen gen,
+      Repeat.Spec repeat,
+      int count,
+      Prng.Sfc32 prng,
+      DataPacks packs,
+      Config config,
+      long nowMillis,
+      Path baseDir,
+      Map<String, RowLinkPlan> rowLinks,
+      PerRow.Stream stream,
+      Siblings siblings,
+      Supplier<PerRow.Draws> keyOf) {
     // order="sequential" with a fixed repeat: the row's values are decided by its number in its
     // group, so none of the deals below apply: nothing to deal and nothing to draw.
-    List<String> walked =
-        walkedRepeat(gen, repeat, count, prng, packs, baseDir, stream, flagTextOut);
+    java.util.function.IntFunction<List<String>> walked =
+        walkedElements(gen, repeat, baseDir, packs);
     if (walked != null) {
-      return walked;
+      return position -> new Modifiers.RawList(walked.apply(position));
     }
-    if (DynamicAddress.isDynamicTemplate(gen)) {
-      return repeatByAddress(
-          gen, repeat, count, prng, packs, config, nowMillis, baseDir, rowLinks, stream, siblings,
-          flagTextOut);
-    }
-    Config.Gen element = new Config.Gen(gen.type(), Repeat.without(gen.attrs()));
     // A listed column deals every element of every row from one deck and reads the slots the
     // length deck gave the row; anything drawn takes one sub-stream per element. Which of the two
     // is the streaming engine's own split. A build with no column of its own — an inline generator
     // inside a pack body — keys both decks by a draw and takes the same road.
-    PerRow.Draws draws = PerRow.layoutDraws(stream, count, prng);
+    Listed listed = listedValues(gen, packs, config, baseDir);
+    PerRow.Draws key = keyOf.get();
     Repeat.Deal deal =
         stream != null && stream.lengths() != null
             ? stream.lengths()
-            : Repeat.deal(repeat, draws.seed(), draws.id());
-    RepeatKeyed.Modifier modify = elementModifier(gen, repeat, draws.seed(), draws.id());
-    RepeatKeyed.ElementFlag flags =
-        flagTextOut == null
-            ? null
-            : RepeatKeyed.elementFlag(gen.attrs(), repeat, draws.seed(), draws.id());
-    Listed listed = listedValues(gen, packs, config, baseDir);
+            : Repeat.deal(repeat, key.seed(), key.id());
     if (listed != null) {
-      return RepeatKeyed.buildLayout(
-          repeat, deal, listed.values(), listed.weights(), count, stream, draws.seed(),
-          draws.id(), modify, flags, flagTextOut);
+      return RepeatKeyed.ofListed(listed.values(), listed.weights(), repeat, deal, stream, key);
     }
-    // A pack seeds its body from the key the elements are drawn under, which on one row is a drawn one.
-    Config keyed =
-        "template".equals(gen.type()) ? config.override(null, draws.seed(), null) : config;
+    // A pack seeds its body from the key the elements are drawn under, which on one row is a drawn
+    // one.
+    Config keyed = "template".equals(gen.type()) ? config.override(null, key.seed(), null) : config;
     // A pack whose own body keeps a share is built over the slots — but not under `distinct`, where
-    // a cell chooses its values rather than being dealt them. A cell drawn again keeps the slots its
-    // elements were dealt (HeldElements).
-    if (!repeat.distinct() && gen.held() == null && packNeedsWholeColumn(element, packs, config)) {
-      Config.Gen bare = new Config.Gen(gen.type(), NumberGen.withoutModifiers(element.attrs()));
-      return RepeatKeyed.buildBody(
-          repeat,
+    // a cell chooses its values rather than being dealt them, and not for a cell drawn again, which
+    // keeps the slots its elements were dealt (HeldElements).
+    boolean redrawn =
+        gen.held() != null && gen.held().stream().anyMatch(element -> element.body() != null);
+    Config.Gen element = new Config.Gen(gen.type(), Repeat.without(gen.attrs()));
+    if (!repeat.distinct() && !redrawn && packNeedsWholeColumn(element, packs, config)) {
+      return RepeatKeyed.ofBody(
           deal,
           count,
-          stream,
           slots ->
               columnValues(
-                  bare, slots, prng, packs, keyed, nowMillis, baseDir, rowLinks,
-                  new PerRow.Stream(draws.seed(), draws.id(), null), null, siblings),
-          modify,
-          flags,
-          flagTextOut);
+                  element, slots, prng, packs, keyed, nowMillis, baseDir, rowLinks,
+                  new PerRow.Stream(key.seed(), key.id(), null), null, null, siblings));
     }
-    return RepeatKeyed.buildDraws(
-        repeat,
+    return RepeatKeyed.ofDraws(
+        gen,
         deal,
-        count,
         stream,
-        draws.seed(),
-        draws.id(),
-        element,
-        gen.held(),
+        key,
         config.regexMaxLength(),
         // One element of ONE row, told which row and which element stream it is, as the streaming
         // engine's one-row build is: a pack body seeds itself from them, and a distribution reads
         // its parameter off the row. Without them every element seeded a pack body alike — one
         // e-mail address repeated down the column — and a parameter naming a sibling had no row to
         // read.
-        e -> {
-          List<String> drawn =
-              e.walk() != null
-                  ? List.of(e.walk().draw(e.prng()))
-                  : generate(
-                      e.gen(), 1, e.prng(), packs, keyed, nowMillis, baseDir, rowLinks, null,
-                      siblings, position -> e.row(), e.streamId(), true);
-          List<String> done = finish(drawn, e.gen().attrs(), e.prng(), e.flag());
-          return done.isEmpty() ? "" : done.get(0);
-        },
-        flagTextOut);
+        e ->
+            firstOf(
+                generate(
+                    e.gen(), 1, e.prng(), packs, keyed, nowMillis, baseDir, rowLinks, null,
+                    siblings, position -> e.row(), e.streamId(), true)));
   }
 
-  /** A repeating template whose address a column completes: the lists of each address apart. */
-  private static List<String> repeatByAddress(
+  /**
+   * One list on its own, as it is drawn off {@code prng}.
+   *
+   * @param stream the row, from {@link PerRow.Stream#oneRow}
+   */
+  static Modifiers.RawList drawnList(
       Config.Gen gen,
-      Repeat.Spec repeat,
-      int count,
       Prng.Sfc32 prng,
       DataPacks packs,
       Config config,
       long nowMillis,
       Path baseDir,
-      Map<String, RowLinkPlan> rowLinks,
-      PerRow.Stream stream,
       Siblings siblings,
-      List<String> flagTextOut) {
-    String[] out = new String[count];
-    String[] labels = new String[count];
-    Arrays.fill(labels, "false");
-    DynamicTemplate.Addresses addresses =
-        new DynamicTemplate.Addresses(gen, config.locale(), packs, siblings);
-    for (DynamicTemplate.Part part :
-        DynamicTemplate.parts(gen, count, addresses, stream)) {
-      List<Integer> positions = part.positions();
-      List<String> own = flagTextOut == null ? null : new ArrayList<>();
-      List<String> values =
-          repeatValues(
-              part.gen(), repeat, positions.size(), prng, packs, config, nowMillis, baseDir,
-              rowLinks, part.stream(), siblings, own);
-      for (int k = 0; k < positions.size(); k++) {
-        out[positions.get(k)] = values.get(k);
-        if (own != null && k < own.size()) {
-          labels[positions.get(k)] = own.get(k);
-        }
-      }
-    }
-    if (flagTextOut != null) {
-      flagTextOut.addAll(Arrays.asList(labels));
-    }
-    return Arrays.asList(out);
+      PerRow.Stream stream) {
+    Repeat.Spec repeat = Repeat.parse(gen.attrs());
+    return repeat == null
+        ? Modifiers.RawList.EMPTY
+        : listsOf(
+                gen, repeat, 1, prng, packs, config, nowMillis, baseDir, new LinkedHashMap<>(),
+                stream, siblings, keyOnce(stream, 1, prng))
+            .apply(0);
   }
 
   /** A template whose address a column completes: the cells of each address apart. */
@@ -3062,30 +3109,24 @@ public final class MemoryEngine {
       Path baseDir,
       Map<String, RowLinkPlan> rowLinks,
       PerRow.Stream stream,
-      boolean[] anomalyFlags,
       List<Long> instants,
       Siblings siblings) {
     String[] out = new String[count];
     Long[] dates = new Long[count];
     DynamicTemplate.Addresses addresses =
         new DynamicTemplate.Addresses(gen, config.locale(), packs, siblings);
-    for (DynamicTemplate.Part part :
-        DynamicTemplate.parts(gen, count, addresses, stream)) {
+    for (DynamicTemplate.Part part : DynamicTemplate.parts(gen, count, addresses, stream)) {
       List<Integer> positions = part.positions();
-      boolean[] spiked = new boolean[positions.size()];
       List<Long> made = instants == null ? null : new ArrayList<>();
       List<String> values =
-          columnValues(
+          drawnValues(
               part.gen(), positions.size(), prng, packs, config, nowMillis, baseDir, rowLinks,
-              part.stream(), spiked, made, siblings);
+              part.stream(), made, siblings);
+      Instants.fill(made, positions.size());
       for (int k = 0; k < positions.size(); k++) {
-        int at = positions.get(k);
-        out[at] = values.get(k);
-        if (anomalyFlags != null && at < anomalyFlags.length) {
-          anomalyFlags[at] = spiked[k];
-        }
+        out[positions.get(k)] = values.get(k);
         if (made != null) {
-          dates[at] = made.get(k);
+          dates[positions.get(k)] = made.get(k);
         }
       }
     }
@@ -3125,61 +3166,17 @@ public final class MemoryEngine {
   }
 
   /**
-   * A fixed {@code repeat="N"} riding {@code order="sequential"}, on the in-memory engine, or
-   * {@code null} when this is not that column.
+   * The values of a generator without {@code repeat=}, as they are drawn.
    *
-   * <p>Each element takes {@code missing=}, {@code anomaly=} and the formatting layer on its own
-   * and is labelled on its own, off the same {@code #miss}/{@code #anom} draws the streaming engine
-   * reads. The walk used to be returned joined and untouched: every modifier was ignored here,
-   * while the streaming engine blanked or re-cased the whole cell and never spiked it.
+   * <p>Three shapes, and which one applies is the streaming engine's own split: a LISTED column —
+   * a {@code text} list, a weighted file column, a weighted pack — is laid out exactly over the
+   * rows and permuted, never picked per row; an independent generator is built ROW BY ROW off
+   * {@code (seed, streamId, row)}; everything else is built whole.
+   *
+   * <p>Without a {@code stream} — an inline generator, a nested pack body — all three collapse to
+   * the last, which is what those callers want.
    */
-  private static List<String> walkedRepeat(
-      Config.Gen gen,
-      Repeat.Spec spec,
-      int count,
-      Prng.Sfc32 prng,
-      DataPacks packs,
-      Path baseDir,
-      PerRow.Stream stream,
-      List<String> flagTextOut) {
-    java.util.function.IntFunction<List<String>> plain =
-        walkedElements(gen, spec, baseDir, packs);
-    if (plain == null) {
-      return null;
-    }
-    boolean wantsModifier = elementModifier(gen, spec, "", "") != null;
-    boolean wantsFlag =
-        flagTextOut != null && RepeatKeyed.elementFlag(gen.attrs(), spec, "", "") != null;
-    List<String> out = new ArrayList<>(count);
-    // Nothing to apply: no draw is taken, so a walk without modifiers is exactly what it was.
-    if (!wantsModifier && !wantsFlag) {
-      for (int i = 0; i < count; i++) {
-        out.add(Repeat.join(plain.apply(i), spec));
-      }
-      return out;
-    }
-    PerRow.Draws draws = PerRow.layoutDraws(stream, count, prng);
-    RepeatKeyed.Modifier modify = elementModifier(gen, spec, draws.seed(), draws.id());
-    RepeatKeyed.ElementFlag flag =
-        flagTextOut == null
-            ? null
-            : RepeatKeyed.elementFlag(gen.attrs(), spec, draws.seed(), draws.id());
-    for (int i = 0; i < count; i++) {
-      int row = stream == null ? i : stream.rowAt(i);
-      List<String> raws = plain.apply(i);
-      out.add(Repeat.join(RepeatKeyed.modified(raws, row, modify), spec));
-      if (flag != null) {
-        flagTextOut.add(RepeatKeyed.marks(raws, row, flag, spec));
-      }
-    }
-    return out;
-  }
-
-  /**
-   * {@link #columnValues}, also keeping the date behind each cell: exactly one instant per value,
-   * whichever build answered — a builder that made no date wrote none, and its cells are texts.
-   */
-  static List<String> columnValues(
+  private static List<String> drawnValues(
       Config.Gen gen,
       int count,
       Prng.Sfc32 prng,
@@ -3189,149 +3186,63 @@ public final class MemoryEngine {
       Path baseDir,
       Map<String, RowLinkPlan> rowLinks,
       PerRow.Stream stream,
-      boolean[] anomalyFlags,
       List<Long> instants,
       Siblings siblings) {
-    List<String> values =
-        columnCells(
-            gen, count, prng, packs, config, nowMillis, baseDir, rowLinks, stream, anomalyFlags,
-            instants, siblings);
-    Instants.fill(instants, count);
-    return values;
-  }
-
-  private static List<String> columnCells(
-      Config.Gen gen,
-      int count,
-      Prng.Sfc32 prng,
-      DataPacks packs,
-      Config config,
-      long nowMillis,
-      Path baseDir,
-      Map<String, RowLinkPlan> rowLinks,
-      PerRow.Stream stream,
-      boolean[] anomalyFlags,
-      List<Long> instants,
-      Siblings siblings) {
-    if (stream != null && stream.id() == null && stream.oneRow()) {
-      return oneRowValues(
-          gen, prng, packs, config, nowMillis, baseDir, siblings, stream, anomalyFlags, instants);
+    boolean dynamic = DynamicAddress.isDynamicTemplate(gen);
+    if (isLoneRow(stream)) {
+      return generate(
+          dynamic ? withAddress(gen, packs, config, stream, siblings) : gen,
+          1, prng, packs, config, nowMillis, baseDir, rowLinks, instants, siblings, stream::rowAt,
+          stream.builtFor(), true);
     }
-    // A formula or a date offset in a branch reads the row's own columns; it has nothing to lay
-    // out and nothing of the per-row draw below to share.
-    if (BranchDerived.isRowLocal(gen)) {
-      return BranchDerived.values(gen, count, prng, config.locale(), stream, siblings, instants);
-    }
-    Repeat.Spec repeat = Repeat.parse(gen.attrs());
-    if (repeat != null) {
-      return repeatValues(
-          gen, repeat, count, prng, packs, config, nowMillis, baseDir, rowLinks, stream, siblings,
-          null);
-    }
-    if (DynamicAddress.isDynamicTemplate(gen)) {
+    if (dynamic) {
       return cellsByAddress(
-          gen, count, prng, packs, config, nowMillis, baseDir, rowLinks, stream, anomalyFlags,
-          instants, siblings);
+          gen, count, prng, packs, config, nowMillis, baseDir, rowLinks, stream, instants,
+          siblings);
     }
-    Neighbours neighbours =
-        siblings == null ? null : new Neighbours(siblings, stream == null ? null : stream::rowAt);
     List<NumberGen.LengthChoice> lengths =
         "number".equals(gen.type()) ? NumberGen.weightedLengthChoices(gen.attrs()) : null;
     if (lengths != null) {
-      // The digits come back bare and the modifiers are applied ONCE, over the column, keyed the
-      // way the streaming engines key them.
-      return finishKeyed(
-          numberLengthValues(
-              gen, lengths, count, prng, packs, config, nowMillis, baseDir, rowLinks, stream,
-              siblings),
-          gen, prng, anomalyFlags, stream,
-          neighbours);
+      return numberLengthValues(
+          gen, lengths, count, prng, packs, config, nowMillis, baseDir, rowLinks, stream, siblings);
     }
     if (stream == null || stream.id() == null) {
-      return finish(
-          generate(
-              gen, count, prng, packs, config, nowMillis, baseDir, rowLinks, instants, siblings,
-              stream == null ? null : stream::rowAt, "", false, stream),
-          gen.attrs(),
-          prng,
-          anomalyFlags,
-          instants,
-          neighbours);
+      return generate(
+          gen, count, prng, packs, config, nowMillis, baseDir, rowLinks, instants, siblings,
+          stream == null ? null : stream::rowAt, "", false, stream);
     }
 
     Listed listed = listedValues(gen, packs, config, baseDir);
     if (listed != null) {
-      return finishKeyed(
-          PerRow.exactTextLayout(listed.values(), listed.weights(), count, stream, prng),
-          gen,
-          prng,
-          anomalyFlags,
-          stream,
-          neighbours);
+      return PerRow.exactTextLayout(listed.values(), listed.weights(), count, stream, prng);
     }
-
-    // `sample="exact"` on a quantile read is a PLAN, like the layout above: every row takes its
-    // own stratum of the sorted sample, dealt from a deck keyed by the column. Built a row at a
-    // time it would have no column to key the deck by.
-    if ("file".equals(gen.type())
-        && Quantile.isQuantile(gen.attrs())
-        && Quantile.isExactSample(gen.attrs())) {
-      return finishKeyed(
-          generate(
-              gen, count, prng, packs, config, nowMillis, baseDir, rowLinks, null, siblings,
-              stream::rowAt, stream.id(), stream.oneRow(), stream),
-          gen, prng, anomalyFlags, stream,
-          neighbours);
-    }
-
     // Two types the streaming engine builds INLINE: the value follows the position, and only the
     // one draw that perturbs it is keyed by the row.
     if ("timeseries".equals(gen.type())) {
-      return finishKeyed(
-          timeseriesKeyed(gen.attrs(), count, stream), gen, prng, anomalyFlags, stream,
-          neighbours);
+      return timeseriesKeyed(gen.attrs(), count, stream);
     }
     if ("pattern".equals(gen.type())) {
-      return finishKeyed(
-          patternKeyed(gen.attrs(), count, config.count(), baseDir, stream), gen, prng, anomalyFlags,
-          stream,
-          neighbours);
+      return patternKeyed(gen.attrs(), count, config.count(), baseDir, stream);
     }
 
     // A weighted choice inside an advanced_regex — `(?%{RU:70|US:20|DE:10})` — is a quota over the
     // column like any other share. Decided one row at a time it awards every row to the largest
     // share: 100% RU, not 70/20/10.
     boolean weighted =
-        weightedTemplatePack(gen, packs, config) != null
-            || plainListedValues(gen, packs, config, baseDir) != null
-            || ("advanced_regex".equals(gen.type())
-                && AdvancedRegexGen.hasWeightedChoice(gen.attr("value", "")));
+        "advanced_regex".equals(gen.type())
+            && AdvancedRegexGen.hasWeightedChoice(gen.attr("value", ""));
     if (PerRow.perRowBuildable(
         gen, count, weighted, packNeedsWholeColumn(gen, packs, config), stream.oneRow())) {
       List<String> out = new ArrayList<>(count);
       for (int i = 0; i < count; i++) {
-        Prng.Sfc32 rowPrng = PerRow.rowGenerator(stream, stream.rowAt(i));
         final int here = stream.rowAt(i);
-        boolean[] one = new boolean[1];
-        // One row's instant lands in its own scratch: the inner call knows nothing of `i`, and a
-        // later `missing=` pass has to line up with the values it just blanked.
+        // One row's instant lands in its own scratch: the inner call knows nothing of `i`.
         List<Long> scratch = instants == null ? null : new ArrayList<>(1);
-        List<String> done =
-            finish(
+        out.add(
+            firstOf(
                 generate(
-                    gen, 1, rowPrng, packs, config, nowMillis, baseDir, rowLinks, scratch,
-                    siblings, position -> here, stream.id(), true),
-                gen.attrs(),
-                rowPrng,
-                one,
-                scratch,
-                // One value, on ONE row of the run — so the view carries that row rather than
-                // letting position 0 read row 0 of every sibling.
-                siblings == null ? null : new Neighbours(siblings, position -> here));
-        out.add(done.isEmpty() ? "" : done.get(0));
-        if (anomalyFlags != null && i < anomalyFlags.length) {
-          anomalyFlags[i] = one[0];
-        }
+                    gen, 1, PerRow.rowGenerator(stream, here), packs, config, nowMillis, baseDir,
+                    rowLinks, scratch, siblings, position -> here, stream.id(), true)));
         if (instants != null) {
           instants.add(Instants.only(scratch));
         }
@@ -3343,30 +3254,25 @@ public final class MemoryEngine {
     // time, so every top-level one lands on this path; handed null, it kept no instant, the
     // offset measuring from it found none and read its TEXT instead, and a format= that printed
     // only the day put every offset at midnight. The reference passes its sink on this path.
-    List<String> whole =
-        generate(
-            gen, count, prng, packs, config, nowMillis, baseDir, rowLinks, instants, siblings,
-            // INHERITED, not false: this is the whole-column path, but a pack body built for
-            // one row runs its own sequences through it, and those are still one row of the run.
-            // Flattened to false, a nested pack body lost the row from its seed — the domain
-            // half of every generated e-mail moved.
-            stream::rowAt, stream.id(), stream.oneRow(), stream);
-    // The instant behind any cell `missing=` blanks is cleared with it, keyed or not: a walked
-    // date is laid out over the column like any other, so its modifiers come off the keyed
-    // streams too.
-    return finishKeyed(whole, gen, prng, anomalyFlags, stream, neighbours, instants);
+    return generate(
+        gen, count, prng, packs, config, nowMillis, baseDir, rowLinks, instants, siblings,
+        // INHERITED, not false: this is the whole-column path, but a pack body built for
+        // one row runs its own sequences through it, and those are still one row of the run.
+        // Flattened to false, a nested pack body lost the row from its seed — the domain
+        // half of every generated e-mail moved.
+        stream::rowAt, stream.id(), stream.oneRow(), stream);
   }
 
   /**
-   * One value of a generator on one row of the run, every draw of it off {@code prng} in order:
-   * the values, then the modifiers. The build behind a drawn cell of the streaming engines and
-   * behind a {@code <distinct>} redraw on every engine, so the three cannot drift apart.
+   * One value of a generator on one row of the run, every draw of it off {@code prng} in order. The
+   * build behind a drawn cell of the streaming engines and behind a {@code <distinct>} redraw on
+   * every engine, so the three cannot drift apart.
    *
    * @param stream the row, from {@link PerRow.Stream#oneRow}
    * @param instants when given, receives the date the value was printed from, if it is one
    */
-  static List<String> oneRowValues(
-      Config.Gen written,
+  static String oneRowValue(
+      Config.Gen gen,
       Prng.Sfc32 prng,
       DataPacks packs,
       Config config,
@@ -3374,121 +3280,11 @@ public final class MemoryEngine {
       Path baseDir,
       Siblings siblings,
       PerRow.Stream stream,
-      boolean[] flagsOut,
       List<Long> instants) {
-    Config.Gen gen = written;
-    if (DynamicAddress.isDynamicTemplate(written)) {
-      DynamicTemplate.Addresses addresses =
-          new DynamicTemplate.Addresses(written, config.locale(), packs, siblings);
-      gen = addresses.genOf(addresses.at(stream.rowAt(0)));
-    }
-    if (BranchDerived.isRowLocal(gen)) {
-      return BranchDerived.values(gen, 1, prng, config.locale(), stream, siblings, instants);
-    }
-    Repeat.Spec repeat = Repeat.parse(gen.attrs());
-    if (repeat != null) {
-      // Both of its decks are keyed by a draw: one row has no column to key them by.
-      return repeatValues(
-          gen, repeat, 1, prng, packs, config, nowMillis, baseDir, new LinkedHashMap<>(), stream,
-          siblings, null);
-    }
-    return finish(
-        generate(
-            gen, 1, prng, packs, config, nowMillis, baseDir, new LinkedHashMap<>(), instants,
-            siblings, stream::rowAt, stream.builtFor(), true),
-        gen.attrs(),
-        prng,
-        flagsOut == null ? new boolean[1] : flagsOut,
-        instants,
-        // One value, on THIS row — what `missing_when=` needs to read a sibling.
-        siblings == null ? null : new Neighbours(siblings, stream::rowAt));
-  }
-
-  /**
-   * {@link #finish}, with the two modifier draws taken from the column's own {@code #anom} and
-   * {@code #miss} streams whenever the streaming engines take them from there — see {@link
-   * PerRow#keysModifierDraws}.
-   */
-  private static List<String> finishKeyed(
-      List<String> values,
-      Config.Gen gen,
-      Prng.Sfc32 prng,
-      boolean[] anomalyFlags,
-      PerRow.Stream stream,
-      Neighbours cols) {
-    return finishKeyed(values, gen, prng, anomalyFlags, stream, cols, null);
-  }
-
-  private static List<String> finishKeyed(
-      List<String> values,
-      Config.Gen gen,
-      Prng.Sfc32 prng,
-      boolean[] anomalyFlags,
-      PerRow.Stream stream,
-      Neighbours cols,
-      List<Long> instants) {
-    return PerRow.keysModifierDraws(gen, stream)
-        ? finishWith(values, gen.attrs(), anomalyFlags, stream, cols, instants)
-        : finish(values, gen.attrs(), prng, anomalyFlags, instants, cols);
-  }
-
-  /**
-   * {@link #finish}, with the anomaly and missing draws taken from a stream rather than in order,
-   * also clearing the instant behind any cell {@code missing=} blanked.
-   */
-  private static List<String> finishWith(
-      List<String> values,
-      Map<String, String> attrs,
-      boolean[] anomalyFlags,
-      PerRow.Stream stream,
-      Neighbours cols,
-      List<Long> instants) {
-    List<String> out = new ArrayList<>(values);
-
-    Imperfections.Anomaly anomaly = Imperfections.parseAnomaly(attrs);
-    if (anomaly != null) {
-      for (int i = 0; i < out.size(); i++) {
-        boolean selected =
-            anomaly.probability() > 0
-                && PerRow.purposeDraw(stream, "#anom", stream.rowAt(i)) < anomaly.probability();
-        // What happened, not what was selected: a selected word, or a 0 the factor leaves at 0,
-        // prints as it was, and a flag beside it would label a spike that never landed — see
-        // `Imperfections.spikeOf`.
-        String outlier = selected ? Imperfections.spikeOf(out.get(i), anomaly.factor()) : null;
-        if (anomalyFlags != null && i < anomalyFlags.length) {
-          anomalyFlags[i] = outlier != null;
-        }
-        if (outlier != null) {
-          out.set(i, outlier);
-        }
-      }
-    }
-
-    Imperfections.Missing missing = Imperfections.parseMissing(attrs);
-    if (missing != null && missing.probability() > 0) {
-      Siblings read = cols == null ? null : cols.siblings();
-      for (int i = 0; i < out.size(); i++) {
-        // The eligibility test comes BEFORE the draw — see `applyMissing`.
-        if (!missingRowEligible(missing.when(), read, stream.rowAt(i), out.get(i))) {
-          continue;
-        }
-        if (PerRow.purposeDraw(stream, "#miss", stream.rowAt(i)) < missing.probability()) {
-          out.set(i, missing.token());
-          // A blanked cell has no spike left to label. `anomaly_flag` is the ground truth an
-          // outlier detector is scored against, and the anomalies page promises the flag and the
-          // spike "can never disagree".
-          if (anomalyFlags != null && i < anomalyFlags.length) {
-            anomalyFlags[i] = false;
-          }
-          // Nor a date for an offset to measure from.
-          if (instants != null && i < instants.size() && instants.get(i) != null) {
-            instants.set(i, DateOffset.NO_DATE);
-          }
-        }
-      }
-    }
-
-    return formatValues(out, attrs);
+    return firstOf(
+        columnValues(
+            gen, 1, prng, packs, config, nowMillis, baseDir, new LinkedHashMap<>(), stream, null,
+            instants, siblings));
   }
 
   /**
@@ -3500,9 +3296,6 @@ public final class MemoryEngine {
    * through the same one-row build the streaming engine runs on the gen pinned to that group.
    * Without a column of its own (an inline build), the key comes from the PRNG and the digits
    * follow it in order.
-   *
-   * <p>The digits come back bare: {@code anomaly=}, {@code missing=}, {@code mask=} and {@code
-   * case=} are the caller's, applied once over the column ({@link NumberGen#pinLength} drops them).
    */
   private static List<String> numberLengthValues(
       Config.Gen gen,
@@ -3527,7 +3320,7 @@ public final class MemoryEngine {
     List<String> out = new ArrayList<>(count);
     for (int i = 0; i < count; i++) {
       NumberGen.LengthChoice group = lengths.get(deck.categoryAt(i));
-      Config.Gen pinned = new Config.Gen(gen.type(), NumberGen.pinLength(gen.attrs(), group));
+      Config.Gen pinned = new Config.Gen(gen.type(), NumberGen.withLength(gen.attrs(), group));
       final int row = stream == null ? i : stream.rowAt(i);
       Prng.Sfc32 draw = keyed ? Seekable.generator(draws.seed(), draws.id(), row) : prng;
       List<String> done =
@@ -3713,119 +3506,6 @@ public final class MemoryEngine {
   }
 
   /**
-   * {@code anomaly=}, {@code missing=} and the formatting layer for ONE element of a repeating
-   * LISTED column.
-   *
-   * <p>The two probability draws come off the row's {@code #anom} and {@code #miss} streams with a
-   * budget of the row's maximum length, so element k always gets the same uniform however long its
-   * row turned out to be.
-   */
-  private static RepeatKeyed.Modifier elementModifier(
-      Config.Gen gen, Repeat.Spec spec, String seed, String streamId) {
-    Imperfections.Anomaly anomaly = Imperfections.parseAnomaly(gen.attrs());
-    Imperfections.Missing missing = Imperfections.parseMissing(gen.attrs());
-    String mask = gen.attrs().get("mask");
-    String caseName = gen.attrs().get("case");
-    boolean hasAnomaly = anomaly != null && anomaly.probability() > 0;
-    boolean hasMissing = missing != null && missing.probability() > 0;
-    boolean hasFormat = mask != null || (caseName != null && Transforms.isCaseTransform(caseName));
-    if (!hasAnomaly && !hasMissing && !hasFormat) {
-      return null;
-    }
-
-    int budget = Math.max(1, spec.max());
-    RepeatKeyed.ElementDraw anomalyAt =
-        hasAnomaly ? RepeatKeyed.elementUniforms(seed, streamId, "#anom", budget) : null;
-    RepeatKeyed.ElementDraw missingAt =
-        hasMissing ? RepeatKeyed.elementUniforms(seed, streamId, "#miss", budget) : null;
-
-    return (row, value, k) -> {
-      String out = value;
-      if (anomalyAt != null && anomalyAt.at(row, k) < anomaly.probability()) {
-        out = Imperfections.spike(out, anomaly.factor());
-      }
-      if (missingAt != null && missingAt.at(row, k) < missing.probability()) {
-        out = missing.token();
-      }
-      return Transforms.formatCell(mask, caseName, out);
-    };
-  }
-
-  static List<String> finish(
-      List<String> values, Map<String, String> attrs, Prng.Sfc32 prng, boolean[] anomalyFlags) {
-    return finish(values, attrs, prng, anomalyFlags, null, null);
-  }
-
-  static List<String> finish(
-      List<String> values,
-      Map<String, String> attrs,
-      Prng.Sfc32 prng,
-      boolean[] anomalyFlags,
-      Neighbours cols) {
-    return finish(values, attrs, prng, anomalyFlags, null, cols);
-  }
-
-  /**
-   * {@link #finish}, also clearing the instant behind any cell {@code missing=} blanked.
-   *
-   * <p>A blanked cell no longer shows the date it was built from, so a column measuring from this
-   * one must find nothing there rather than produce a date on a row whose source says nothing.
-   * {@code mask=}/{@code case=} change only the SPELLING, which is exactly what the instant
-   * outlives.
-   */
-  static List<String> finish(
-      List<String> values,
-      Map<String, String> attrs,
-      Prng.Sfc32 prng,
-      boolean[] anomalyFlags,
-      List<Long> instants,
-      Neighbours cols) {
-    List<String> out = new ArrayList<>(values);
-
-    Imperfections.Anomaly anomaly = Imperfections.parseAnomaly(attrs);
-    if (anomaly != null) {
-      Imperfections.applyAnomaly(out, anomaly, prng, anomalyFlags);
-    }
-    Imperfections.Missing missing = Imperfections.parseMissing(attrs);
-    if (missing != null) {
-      List<String> before = new ArrayList<>(out);
-      Imperfections.applyMissing(out, missing, prng, eligibleOf(missing, cols));
-      if (instants != null) {
-        for (int i = 0; i < Math.min(out.size(), instants.size()); i++) {
-          if (!java.util.Objects.equals(out.get(i), before.get(i)) && instants.get(i) != null) {
-            instants.set(i, DateOffset.NO_DATE);
-          }
-        }
-      }
-      // And the ground-truth flag goes with it, for the same reason. `anomaly_flag` is sold as
-      // the label an outlier detector is scored against, and the anomalies page promises the flag
-      // and the spike "can never disagree" — but a blanked cell HAS no spike to agree with.
-      if (anomalyFlags != null) {
-        for (int i = 0; i < Math.min(out.size(), anomalyFlags.length); i++) {
-          if (!java.util.Objects.equals(out.get(i), before.get(i))) {
-            anomalyFlags[i] = false;
-          }
-        }
-      }
-    }
-
-    return formatValues(out, attrs);
-  }
-
-  /**
-   * {@code case=} and {@code mask=}, which reach the same code the {@code |upper} and {@code
-   * |mask:} filters do so the three ways of asking cannot drift apart.
-   */
-  private static List<String> formatValues(List<String> out, Map<String, String> attrs) {
-    String mask = attrs.get("mask");
-    String caseName = attrs.get("case");
-    if (mask != null || caseName != null) {
-      out.replaceAll(v -> Transforms.formatCell(mask, caseName, v));
-    }
-    return out;
-  }
-
-  /**
    * A column drawn from a named distribution.
    *
    * <p>Each row spends the same number of uniforms whatever the value turns out to be, which is
@@ -3885,77 +3565,6 @@ public final class MemoryEngine {
    * <mix>} case is still on that output row, so it reads the line its siblings read there.
    */
   private record RowLinkPlan(String sourceKey, java.util.function.IntUnaryOperator lineAt) {}
-
-  /**
-   * What {@code missing_when=} reads when it names another column, and which row of the run
-   * each position of the build sits on.
-   *
-   * <p>It rides the {@link Siblings} seam the distribution parameters already use, so the
-   * in-memory engine answers from the columns it has built and the streaming engine from its
-   * lazy registry, with neither learning about the other. {@code rows} of {@code null} means
-   * the position IS the row, which is the whole-column case.
-   */
-  record Neighbours(Siblings siblings, java.util.function.IntUnaryOperator rows) {
-    int rowAt(int position) {
-      return rows == null ? position : rows.applyAsInt(position);
-    }
-  }
-
-  /**
-   * Is this row eligible to go missing? {@code true} for every row when there is no condition,
-   * so an MCAR column costs no evaluation at all.
-   *
-   * <p>The scope is deliberately the one {@code if=} gets, plus a single reserved name.
-   * {@code _value} is what this generator produced for the row, which is what MNAR means: the
-   * chance of a hole depends on what the hole would hide. Everything else resolves through the
-   * sibling reader, so this reaches another column exactly as far as the rest of the language
-   * does and no further — a column declared LATER is not there to read, on either engine.
-   */
-  static boolean missingRowEligible(String when, Siblings siblings, int row, String value) {
-    if (when == null) {
-      return true;
-    }
-    return Evaluate.asCondition(
-        when,
-        new Evaluate.Scope() {
-          @Override
-          public boolean has(String name) {
-            return Imperfections.MISSING_VALUE_NAME.equals(name)
-                || (siblings != null && siblings.has().test(name));
-          }
-
-          @Override
-          public String value(String name) {
-            if (Imperfections.MISSING_VALUE_NAME.equals(name)) {
-              return value;
-            }
-            if (siblings == null) {
-              return "";
-            }
-            String found = siblings.at().apply(name, row);
-            return found == null ? "" : found;
-          }
-
-          @Override
-          public List<String> list(String name) {
-            return siblings == null || Imperfections.MISSING_VALUE_NAME.equals(name)
-                ? null
-                : siblings.items().apply(name, row);
-          }
-        });
-  }
-
-  /** The blanking pass's eligibility test for one build, or {@code null} when there is none. */
-  private static Imperfections.Eligible eligibleOf(
-      Imperfections.Missing missing, Neighbours cols) {
-    if (missing == null || missing.when() == null) {
-      return null;
-    }
-    return (i, value) ->
-        missingRowEligible(
-            missing.when(), cols == null ? null : cols.siblings(),
-            cols == null ? i : cols.rowAt(i), value);
-  }
 
   /**
    * A {@code <data>} inside a {@code <case>}, resolved for ONE row.
@@ -4469,7 +4078,7 @@ public final class MemoryEngine {
           for (int i = 0; i < count; i++) {
             NumberGen.LengthChoice group = lengths.get(deck.categoryAt(i));
             out.add(
-                NumberGen.generate(NumberGen.pinLength(gen.attrs(), group), 1, prng).get(0));
+                NumberGen.generate(NumberGen.withLength(gen.attrs(), group), 1, prng).get(0));
           }
           return out;
         }
@@ -4594,7 +4203,7 @@ public final class MemoryEngine {
       }
       case "advanced_regex" -> {
         // A cell drawn again keeps the branches it was dealt.
-        if (gen.held() != null) {
+        if (gen.held() != null && gen.held().get(0).walk() != null) {
           return List.of(gen.held().get(0).walk().draw(prng));
         }
         // A column of its own is walked one row at a time, each row off its own stream and each

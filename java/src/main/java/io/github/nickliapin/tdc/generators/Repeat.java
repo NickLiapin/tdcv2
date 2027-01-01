@@ -11,7 +11,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
-import java.util.function.Predicate;
 
 /**
  * {@code repeat="N"} or {@code repeat="A..B"} — several values in one cell instead of one.
@@ -359,59 +358,33 @@ public final class Repeat {
   }
 
   /**
-   * Ask {@code draw} for a value that is not already in {@code seen}.
+   * Another value for an element that prints what the list {@code texts} already holds; {@code
+   * values} of those are values, and the others were left blank.
    *
-   * <p>A drawn generator has no pool to draw down, so {@code distinct} is rejection sampling.
-   * {@code draw} receives the sub-stream suffix: empty for the first attempt (so a config
-   * WITHOUT {@code distinct} reads the very same stream), then {@code r1}, {@code r2} and so on.
+   * <p>A drawn generator has no pool to draw down, so {@code distinct="true"} is rejection sampling.
+   * {@code redraw} is given the suffix of the sub-stream to draw on: {@code r1}, {@code r2} and so
+   * on. Every engine finishes a list with the same function over the same stream ids, so they land
+   * on the same values.
    *
-   * <p>An element {@code missing=} blanked is not a value: it repeats freely, and is no answer to a
-   * collision.
-   *
-   * <p>Exhausting the tries throws rather than returning a duplicate or a short list.
-   * {@code regex="[01]"} under {@code repeat="5"} cannot be satisfied by anything, and saying so
-   * is the entire point of the attribute.
+   * <p>Exhausting the tries throws rather than returning a duplicate or a short list. {@code
+   * regex="[01]"} under {@code repeat="5"} cannot be satisfied by anything, and saying so is the
+   * entire point of the attribute.
    */
-  public static String redrawUntilFresh(
-      List<String> seen, Config.Gen gen, Function<String, String> draw) {
-    return redrawUntilFreshAt(seen, gen, draw)[0];
-  }
-
-  /**
-   * The same loop, reporting WHICH sub-stream won, as {@code [value, suffix]}.
-   *
-   * <p>The anomaly flag needs this. A flag is resolved by re-running the element's draw and
-   * asking whether it spiked — and under {@code distinct} the value that survived may have come
-   * from {@code r3} rather than the first attempt. Resolving the flag on the first attempt would
-   * describe a value that was thrown away: the list would say {@code false} beside a number that
-   * plainly spiked, which is worse than no flag at all.
-   */
-  public static String[] redrawUntilFreshAt(
-      List<String> seen, Config.Gen gen, Function<String, String> draw) {
-    Predicate<String> missed = DistinctRepair.missingTextOf(List.of(gen));
-    String first = draw.apply("");
-    if (missed.test(first) || !seen.contains(first)) {
-      return new String[] {first, ""};
-    }
-    DistinctRepair.Fresh<Element> fresh =
+  public static <T extends DistinctRepair.HasValue> T freshElement(
+      List<String> texts, int values, Config.Gen gen, Function<String, T> redraw) {
+    DistinctRepair.Fresh<T> fresh =
         DistinctRepair.redrawFresh(
-            seen::contains,
-            missed,
-            DISTINCT_MAX_TRIES,
-            attempt -> new Element(draw.apply("r" + attempt)));
+            texts::contains, text -> false, DISTINCT_MAX_TRIES, n -> redraw.apply("r" + n));
     if (fresh.drawn() == null) {
       throw new IllegalArgumentException(
           "repeat with distinct=\"true\" could not find "
-              + (seen.stream().filter(missed.negate()).count() + 1)
+              + (values + 1)
               + " different values for <gen type=\""
               + gen.type()
               + "\"> after "
               + fresh.attempt()
               + " tries — the generator does not produce that many");
     }
-    return new String[] {fresh.drawn().value(), "r" + fresh.attempt()};
+    return fresh.drawn();
   }
-
-  /** An element of a list, drawn again. */
-  private record Element(String value) implements DistinctRepair.HasValue {}
 }

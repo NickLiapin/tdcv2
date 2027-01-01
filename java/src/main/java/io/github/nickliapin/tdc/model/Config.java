@@ -2,8 +2,11 @@ package io.github.nickliapin.tdc.model;
 
 import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.prng.Prng;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 
 /**
@@ -15,20 +18,70 @@ import java.util.function.Function;
  */
 public final class Config {
 
-  /**
-   * A single {@code <gen>}: its type plus every attribute, unparsed.
-   *
-   * @param held what each element of the cell was dealt, when the cell is drawn again: the new draw
-   *     keeps it. Null in a config, where every generator deals for itself
-   */
-  public record Gen(String type, Map<String, String> attrs, List<HeldElement> held) {
+  /** What a value is TURNED INTO after it is drawn: spiked, blanked, re-spelled. */
+  private static final Set<String> VALUE_MODIFIERS =
+      Set.of("anomaly", "anomaly_factor", "missing", "missing_as", "missing_when", "mask", "case");
+
+  /** A single {@code <gen>}: its type plus every attribute, unparsed. */
+  public static final class Gen {
+    private final String type;
+    private final Map<String, String> attrs;
+    private final List<HeldElement> held;
+    private volatile Gen bare;
 
     public Gen(String type, Map<String, String> attrs) {
       this(type, attrs, null);
     }
 
+    public Gen(String type, Map<String, String> attrs, List<HeldElement> held) {
+      this.type = type;
+      this.attrs = attrs;
+      this.held = held;
+    }
+
+    public String type() {
+      return type;
+    }
+
+    public Map<String, String> attrs() {
+      return attrs;
+    }
+
+    /**
+     * What each element of the cell was dealt, when the cell is drawn again: the new draw keeps it.
+     * Null in a config, where every generator deals for itself.
+     */
+    public List<HeldElement> held() {
+      return held;
+    }
+
     public String attr(String name, String fallback) {
       return attrs.getOrDefault(name, fallback);
+    }
+
+    /** The same gen, its value left as it is drawn: nothing spikes, blanks or spells it. */
+    public Gen bare() {
+      Gen found = bare;
+      if (found == null) {
+        Map<String, String> own = new LinkedHashMap<>(attrs);
+        own.keySet().removeAll(VALUE_MODIFIERS);
+        found = own.size() == attrs.size() ? this : new Gen(type, own, held);
+        bare = found;
+      }
+      return found;
+    }
+
+    @Override
+    public boolean equals(Object other) {
+      return other instanceof Gen gen
+          && type.equals(gen.type)
+          && attrs.equals(gen.attrs)
+          && Objects.equals(held, gen.held);
+    }
+
+    @Override
+    public int hashCode() {
+      return Objects.hash(type, attrs, held);
     }
   }
 
@@ -39,10 +92,40 @@ public final class Config {
    * @param walk the way of a pattern along the branches the element was dealt; or null
    * @param body the cell of a pack that keeps a share, drawn again on the stream given with the
    *     share in place; it answers null when the pack turns down whatever the share allows; or null
+   * @param fate whether {@code anomaly=} spiked the element and {@code missing=} blanked it; or null
    * @param key the same for elements that were dealt the same
    */
   public record HeldElement(
-      Gen gen, ElementWalk walk, Function<String, DrawnText> body, String key) {}
+      Gen gen, ElementWalk walk, Function<String, DrawnText> body, Fate fate, String key) {
+
+    /** An element with nothing but a fate. */
+    public static HeldElement of(Fate fate) {
+      return new HeldElement(null, null, null, fate, fate.key());
+    }
+
+    /** The same element with its fate beside what it was dealt. */
+    public HeldElement with(Fate own) {
+      return new HeldElement(gen, walk, body, own, key + "|" + own.key());
+    }
+  }
+
+  /**
+   * What {@code anomaly=} and {@code missing=} dealt to one value.
+   *
+   * @param eligible did {@code missing_when="_value > 5"} pick the value? Noted where the condition
+   *     asks about the value itself: another one drawn in its place has to be answered the same, or
+   *     the share would be a share of other rows. Null anywhere else
+   */
+  public record Fate(boolean spiked, boolean blank, Boolean eligible) {
+
+    public Fate(boolean spiked, boolean blank) {
+      this(spiked, blank, null);
+    }
+
+    private String key() {
+      return spiked + "," + blank + "," + eligible;
+    }
+  }
 
   /**
    * A text drawn for one cell.

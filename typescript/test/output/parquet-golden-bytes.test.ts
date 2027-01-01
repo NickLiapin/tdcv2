@@ -44,6 +44,10 @@
  *     seven values are the head of a 50/30/20 deck rather than a Hamilton
  *     rounding over seven rows. Same schema, same size, different values; the
  *     readable checks below still pass unchanged.
+ *   - 1191 → 1190 bytes when `missing=` and `anomaly=` moved to decks: two of
+ *     the seven `n` are NULL and three of the seven `r` are outliers, at other
+ *     rows than before. Every cell, both NULLs, the flags and the per-column
+ *     min/max and null counts read back in pyarrow.
  */
 
 import { createHash } from 'node:crypto';
@@ -72,8 +76,8 @@ const FLAT = `<tdc><env count="7" seed="golden-flat" inject="\${{%}}">
 <data name="money" type="decimal(18,2)">\${{P}}</data>
 </line></block></tdc>`;
 
-const GOLDEN_SIZE = 1191;
-const GOLDEN_SHA256 = '621d55e27229b734b7d7f41f3ef81d87f2d72b4fddd9d9b2534da9596df63c3e';
+const GOLDEN_SIZE = 1190;
+const GOLDEN_SHA256 = '8f7f9bc31b28021915d8261d166d8bfd7efdc84080aa03e930f9ea66a6e0979f';
 
 const build = (): Uint8Array => renderParquet(parseStrict(FLAT), { now: NOW });
 

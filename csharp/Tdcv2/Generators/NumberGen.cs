@@ -173,52 +173,13 @@ public static class NumberGen
         }
     }
 
-    /// <summary>
-    /// What a value is TURNED INTO after it is drawn: spiked, blanked, re-spelled. A length
-    /// group's column applies these once, over the column, on the keyed <c>#anom</c>/<c>#miss</c>
-    /// streams.
-    /// </summary>
-    private static readonly HashSet<string> ValueModifiers = new(StringComparer.Ordinal)
-    {
-        "anomaly", "anomaly_factor", "missing", "missing_as", "missing_when", "mask", "case",
-    };
-
-    /// <summary>The same attributes with one length group pinned, for a row already assigned to it.</summary>
-    /// <remarks>
-    /// <c>percent</c> goes because the per-row build cannot re-run a split it has lost the context
-    /// for. The modifiers go too: the column applies them to the digits this build returns, and a
-    /// build that applied them as well blanked and spiked twice.
-    /// </remarks>
-    public static IReadOnlyDictionary<string, string> PinLength(
-        IReadOnlyDictionary<string, string> attrs, LengthChoice group) =>
-        WithoutModifiers(WithLength(attrs, group));
-
     /// <summary>The same attributes, which leave no cell blank.</summary>
     internal static IReadOnlyDictionary<string, string> WithoutMissing(
         IReadOnlyDictionary<string, string> attrs) =>
         attrs.Where(attr => attr.Key is not ("missing" or "missing_as" or "missing_when"))
             .ToDictionary(attr => attr.Key, attr => attr.Value, StringComparer.Ordinal);
 
-    /// <summary>The same attributes, the value left as it is drawn.</summary>
-    internal static IReadOnlyDictionary<string, string> WithoutModifiers(
-        IReadOnlyDictionary<string, string> attrs)
-    {
-        var result = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (KeyValuePair<string, string> entry in attrs)
-        {
-            if (!ValueModifiers.Contains(entry.Key))
-            {
-                result[entry.Key] = entry.Value;
-            }
-        }
-
-        return result;
-    }
-
-    /// <summary>
-    /// The attributes held to ONE length group, modifiers and all: an element of a list takes its
-    /// own.
-    /// </summary>
+    /// <summary>The same attributes held to one length group, with <c>percent</c> dropped.</summary>
     internal static IReadOnlyDictionary<string, string> WithLength(
         IReadOnlyDictionary<string, string> attrs, LengthChoice group)
     {

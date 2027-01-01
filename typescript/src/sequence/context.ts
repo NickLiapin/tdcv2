@@ -150,6 +150,11 @@ export interface SequenceBuildContext {
   /** Columns that must keep what each part of a cell was dealt: see `dealt-parts.ts`. */
   readonly dealtColumns?: ReadonlySet<string> | undefined;
   /**
+   * Which values of a column `missing_when="_value > 5"` picked, by stream and place in the column:
+   * noted by the build, read when a cell is drawn again.
+   */
+  readonly eligible?: Map<string, readonly boolean[]> | undefined;
+  /**
    * The instants a finished column kept, as a reader — `undefined` for a column
    * that keeps none. What a date offset inside a `<case>` or an `if=` branch
    * measures from; the top-level offset reads the registry directly.

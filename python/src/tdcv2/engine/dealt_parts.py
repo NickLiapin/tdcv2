@@ -21,7 +21,9 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from ..model.config import Case, CasePart, Gen, HeldElement, SequenceSpec
+from ..sequence.bound_columns import reads_own_value
 from ..sequence.cell_notes import DealtPart
+from ..sequence.distinct_repair import FIXED, missing_text_of
 from ..sequence.list_items import is_sole_part
 from . import distinct_shares, held_elements
 from .switch_branches import branch_bodies, branch_of
@@ -49,6 +51,19 @@ class CellPart:
         asked = None if self.dealt is None else self.dealt.held
         return None if asked is None else asked()
 
+    def firmness(self, firmness_of: Callable[[Gen], int]) -> int:
+        """How loose the part is. Beside other parts, one that ``missing=`` left blank stays blank,
+        and one that decides by its own value whether it goes missing stays as it was: no text of
+        the whole cell would say that the share has moved."""
+        if self.gen is None:
+            return FIXED
+        if not self.sole and (
+            missing_text_of([self.gen])(self.text)
+            or reads_own_value(self.gen.attrs.get("missing_when"))
+        ):
+            return FIXED
+        return firmness_of(self.gen)
+
 
 @dataclass(frozen=True, slots=True)
 class CellParts:
@@ -60,9 +75,8 @@ class CellParts:
     cases: Sequence[int | None]
 
     def loosest(self, firmness_of: Callable[[Gen], int]) -> int:
-        """How loose the loosest generator of the cell is; 0 when there is none."""
-        gens = (part.gen for part in self.parts if part.gen is not None)
-        return max((firmness_of(gen) for gen in gens), default=0)
+        """How loose the loosest generator of the cell is; ``FIXED`` when there is none."""
+        return max((part.firmness(firmness_of) for part in self.parts), default=FIXED)
 
     def kept(self, firmness_of: Callable[[Gen], int]) -> Hashable:
         """What the cell keeps when its loosest parts are drawn again: cells alike in it may print
@@ -70,7 +84,7 @@ class CellParts:
         loose = self.loosest(firmness_of)
 
         def of_part(part: CellPart) -> Hashable:
-            if part.gen is None or part.dealt is None or firmness_of(part.gen) < loose:
+            if part.gen is None or part.dealt is None or part.firmness(firmness_of) < loose:
                 return part.text
             return part.dealt.pick, held_elements.held_key(part.held())
 

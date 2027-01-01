@@ -8,10 +8,10 @@
 //! builder of the streaming engines answers a row at a time, so a redraw costs one row in either
 //! engine.
 //!
-//! Two kinds of the body's sequences stand firm. One that decides which rows another stands on — an
+//! Two kinds of the body's generators stand firm. One that decides which rows another stands on — an
 //! `if=`, the subject of a `<switch>`, a `parent=` — for a row that moved to another branch would
-//! take a card its deck did not give it. And one with a flag column beside it, for the flag says
-//! whether THIS draw was an anomaly.
+//! take a card its deck did not give it. And one whose value decides by itself whether it goes
+//! missing, for another value may be answered otherwise.
 //!
 //! The port of the reference's `pack-redraw.ts`.
 
@@ -21,8 +21,7 @@ use std::rc::Rc;
 
 use super::body_reads;
 use super::distinct_shares::firmness_of_gen;
-use super::group_members::has_flag;
-use super::held_elements::{Held, HeldElement};
+use super::held_elements::HeldElement;
 use super::memory::{self, Env};
 use super::pack_generator::{self, body_config};
 use super::stream::{BodyColumns, StreamEngine};
@@ -34,6 +33,7 @@ use crate::model::{Config, Gen, Item, SequenceSpec, Source};
 use crate::packs::body_walk::{gens_of, switches_of};
 use crate::parser::ast::Element;
 use crate::parser::config_builder::DEFAULT_INJECT;
+use crate::sequence::bound_columns::reads_own_value;
 use crate::sequence::composed::uniq_needs_column;
 use crate::sequence::distinct_repair::Firmness;
 use crate::sequence::settled_cells::Drawn;
@@ -135,6 +135,9 @@ fn loosest_in_body(gen: &Gen, env: &Env) -> EngineResult<Firmness> {
             continue;
         }
         for one in gens_of(spec) {
+            if reads_own_value(one.attr("missing_when")) {
+                continue;
+            }
             // A pack in the body that keeps a share of its own is as loose as what is loose in it.
             let own = match lays_out_body(one, env)? {
                 true => loosest_in_body(one, env)?,
@@ -148,7 +151,7 @@ fn loosest_in_body(gen: &Gen, env: &Env) -> EngineResult<Firmness> {
 
 /// How loose a generator of a body is; `Fixed` for one that the body's own builder looks into.
 pub(super) fn looseness_of(gen: &Gen, env: &Env) -> EngineResult<Firmness> {
-    if has_flag(gen) || lays_out_body(gen, env)? {
+    if lays_out_body(gen, env)? {
         return Ok(Firmness::Fixed);
     }
     if date_offset::is_offset(&gen.gen_type, &gen.attrs) {
@@ -232,7 +235,7 @@ impl BodyRedraw {
     }
 
     /// The elements of a cell that takes `keep` places from `start` on.
-    pub(super) fn held(self: &Rc<Self>, start: u64, keep: usize) -> Held {
+    pub(super) fn held(self: &Rc<Self>, start: u64, keep: usize) -> Rc<[HeldElement]> {
         let slots = start as usize..start as usize + keep;
         slots
             .map(|slot| {

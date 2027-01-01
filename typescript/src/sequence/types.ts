@@ -197,6 +197,17 @@ export interface DrawnText {
   readonly instant: CellInstant;
 }
 
+/** What `anomaly=` and `missing=` dealt one value: see `modifiers.ts`. */
+export interface Fate {
+  readonly spiked: boolean;
+  readonly blank: boolean;
+  /**
+   * Whether `missing_when=` picked the value, where the condition reads the value itself. A cell
+   * drawn again may only become another value the condition answers the same about.
+   */
+  readonly eligible?: boolean | undefined;
+}
+
 /** What one element of a cell was dealt by a share of its generator. */
 export interface HeldElement {
   /** The number, held to the length group the element was dealt. */
@@ -208,6 +219,8 @@ export interface HeldElement {
    * undefined when the pack turns down whatever the share allows. See `pack-redraw.ts`.
    */
   readonly body?: (stream: string) => DrawnText | undefined;
+  /** What `anomaly=` and `missing=` dealt the element. */
+  readonly fate?: Fate | undefined;
   /** The same for elements that were dealt the same. */
   readonly key: string;
 }

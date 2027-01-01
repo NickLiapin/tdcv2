@@ -36,7 +36,7 @@ from ..sequence.composed import field_gens
 from ..sequence.distinct_repair import DEALT, DRAWN, EVEN, FIXED
 from . import pack_redraw, per_row
 from .deck_columns import number_length_choices_of
-from .held_elements import HeldAt, HeldColumn, held_elements
+from .held_elements import HeldColumn, held_elements
 from .if_branch_key import BranchValues, if_branch_values
 from .switch_branches import branch_bodies, branch_of
 
@@ -592,12 +592,14 @@ def picks_of(pick: PickDeck | None, count: int, run: _Run) -> Callable[[int], in
     return lambda position: deck.category_at(dealt, position)
 
 
-def held_in_column(gen: Gen | None, stream_id: str | None, count: int, run: _Run) -> HeldAt | None:
+def held_in_column(
+    gen: Gen | None, stream_id: str | None, count: int, run: _Run
+) -> Callable[[int], Sequence[HeldElement]] | None:
     """What the elements of a column built in memory over ``count`` positions were dealt, by
     position."""
     if gen is None or stream_id is None or (run.per_row and count == 1):
         return None
-    return held_elements(
+    held_of = held_elements(
         gen,
         HeldColumn(
             run,
@@ -606,6 +608,10 @@ def held_in_column(gen: Gen | None, stream_id: str | None, count: int, run: _Run
             run.lengths,
         ),
     )
+    if held_of is None:
+        return None
+    noted = (run.eligible or {}).get(stream_id)
+    return lambda position: held_of(position, None if noted is None else noted[position])
 
 
 def keeping_pick(gen: Gen, pick: int | None, held: Sequence[HeldElement] | None = None) -> Gen:
