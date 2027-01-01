@@ -122,10 +122,16 @@ updates:
   # runtime bump, and CI on the pull request shows whether it still works. The publish
   # workflow's file name is what Trusted Publishing is keyed to — an update edits its
   # contents, never its name.
+  #
+  # `dtolnay/rust-toolchain@1.82` in install.yml is not a version of the action: it is the
+  # compiler, and 1.82 is the oldest one the crate promises to build with (`rust-version` in
+  # rust/Cargo.toml). A newer number there would stop checking that promise.
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+    ignore:
+      - dependency-name: "dtolnay/rust-toolchain"
     groups:
       actions:
         patterns: ["*"]
