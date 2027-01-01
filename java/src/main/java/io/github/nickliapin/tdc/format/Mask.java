@@ -45,12 +45,16 @@ public final class Mask {
   private Mask() {}
 
   public static String apply(String pattern, String input) {
+    List<Slot> slots = parse(pattern);
+    if (input.isEmpty()) {
+      return ""; // Nothing stays nothing: an empty cell is a hole.
+    }
     List<String> chars = codePoints(input);
     boolean[] used = new boolean[chars.size()];
     List<Span> spans = wordSpans(chars);
     StringBuilder out = new StringBuilder();
 
-    for (Slot slot : parse(pattern)) {
+    for (Slot slot : slots) {
       switch (slot.kind()) {
         case LITERAL -> out.append(slot.text());
 

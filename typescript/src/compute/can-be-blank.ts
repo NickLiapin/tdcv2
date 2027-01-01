@@ -74,10 +74,8 @@ function tagCanBeBlank(
       return children.every((child) => tagCanBeBlank(tagOf(child), blank, vars));
     case 'pad':
       return Number(attrOf(attrs, 'pad', 'width') ?? '0') < 1 && inside();
-    case 'mask': {
-      const pattern = attrOf(attrs, 'mask', 'pattern') ?? '';
-      return (inside() && applyMask(pattern, '') === '') || applyMask(pattern, 'x') === '';
-    }
+    case 'mask':
+      return inside() || applyMask(attrOf(attrs, 'mask', 'pattern') ?? '', 'x') === '';
     case 'slice': {
       const to = attrOf(attrs, 'slice', 'to');
       const from = Number(attrOf(attrs, 'slice', 'from') ?? '0');

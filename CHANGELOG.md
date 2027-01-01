@@ -41,6 +41,10 @@ page — is tracked in that implementation's own changelog:
   as they are written now, in `+ - * / %`, in comparisons, in `pow` with a whole exponent and in
   `sum`, `mean`, `median` and `stddev`, and `decimals=` rounds the number that would be printed, a
   half away from zero. **Formulas and statistics over fractions change their last digits once.**
+- **A mask over an empty cell printed its own punctuation**
+  ([#194](https://github.com/NickLiapin/tdcv2/issues/194)) in the `|mask:` filter and in the `<mask>`
+  tag: a phone that `missing=` had taken away came out as `() -`. It is empty now, as it already was
+  under `mask=` on a `<gen>`.
 - **A `per="Day"` pool stopped on a `Day` it had printed itself**
   ([#115](https://github.com/NickLiapin/tdcv2/issues/115)). When `Day` was a template, a field of
   another pool, or `if=` branches with different formats, a member measuring a date from it stopped

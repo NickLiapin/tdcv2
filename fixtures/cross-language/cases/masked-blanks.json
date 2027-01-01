@@ -66,6 +66,32 @@
         "none|c-d||x",
         "none|minor|a-b|x"
       ]
+    },
+    {
+      "name": "the-mask-filter-leaves-a-blank-empty",
+      "description": "`|mask:` over a value `missing=` took away prints nothing, as `mask=` does; it used to print its own punctuation, `() -`. A later filter sees an empty value too.",
+      "config": "<tdc>\n  <env count=\"6\" seed=\"m194\">\n    <sequence name=\"Phone\"><gen type=\"text\" value=\"1234567890\" missing=\"0.5\"/></sequence>\n  </env>\n  <block><line><data>[${{Phone|mask:(xxx) xxx-xxxx}}] [${{Phone|mask:x-w|upper}}] [${{Phone|mask:+*}}]</data></line></block>\n</tdc>\n",
+      "expected": [
+        "[(123) 456-7890] [1-234567890] [+1234567890]",
+        "[] [] []",
+        "[(123) 456-7890] [1-234567890] [+1234567890]",
+        "[(123) 456-7890] [1-234567890] [+1234567890]",
+        "[] [] []",
+        "[] [] []"
+      ]
+    },
+    {
+      "name": "the-mask-tag-leaves-a-blank-empty",
+      "description": "`<mask>` in a `<compute>` over an empty field gives an empty text, and a `<concat>` of it with a letter gives the letter.",
+      "config": "<tdc>\n  <env count=\"6\" seed=\"m194\">\n    <sequence name=\"Phone\"><gen type=\"text\" value=\"1234567890\" missing=\"0.5\"/></sequence>\n    <sequence name=\"Shown\"><compute><result><mask pattern=\"(xxx) xxx-xxxx\"><field name=\"Phone\"/></mask></result></compute></sequence>\n    <sequence name=\"Called\"><compute><result><concat><str v=\"T\"/><mask pattern=\"(xxx) xxx-xxxx\"><field name=\"Phone\"/></mask></concat></result></compute></sequence>\n  </env>\n  <block><line><data>[${{Shown}}] [${{Called}}]</data></line></block>\n</tdc>\n",
+      "expected": [
+        "[(123) 456-7890] [T(123) 456-7890]",
+        "[] [T]",
+        "[(123) 456-7890] [T(123) 456-7890]",
+        "[(123) 456-7890] [T(123) 456-7890]",
+        "[] [T]",
+        "[] [T]"
+      ]
     }
   ]
 }

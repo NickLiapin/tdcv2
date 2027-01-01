@@ -49,12 +49,19 @@ public static class Mask
 
     public static string Apply(string pattern, string input)
     {
+        IReadOnlyList<Slot> slots = Parse(pattern);
+        if (input.Length == 0)
+        {
+            // Nothing stays nothing: an empty cell is a hole.
+            return string.Empty;
+        }
+
         IReadOnlyList<string> chars = CodePoints(input);
         var used = new bool[chars.Count];
         IReadOnlyList<Span> spans = WordSpans(chars);
         var result = new StringBuilder();
 
-        foreach (Slot slot in Parse(pattern))
+        foreach (Slot slot in slots)
         {
             switch (slot.Kind)
             {

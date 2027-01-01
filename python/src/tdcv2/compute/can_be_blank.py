@@ -59,8 +59,7 @@ def _tag(element, blank: Callable[[str], bool], variables: dict[str, bool]) -> b
     if name == "pad":
         return inside and numbers.parse(attrs.get("width", "0")) < 1
     if name == "mask":
-        pattern = attrs.get("pattern", "")
-        return (inside and apply_mask(pattern, "") == "") or apply_mask(pattern, "x") == ""
+        return inside or apply_mask(attrs.get("pattern", ""), "x") == ""
     if name == "slice":
         to = attrs.get("to")
         start = numbers.parse(attrs.get("from", "0"))

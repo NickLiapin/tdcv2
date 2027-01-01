@@ -48,6 +48,10 @@ class _Span:
 
 
 def apply_mask(pattern: str, value: str) -> str:
+    """``value`` laid out by ``pattern``. Nothing stays nothing: an empty cell is a hole."""
+    slots = parse(pattern)
+    if value == "":
+        return ""
     chars = list(value)
     used = [False] * len(chars)
     spans = _word_spans(chars)
@@ -59,7 +63,7 @@ def apply_mask(pattern: str, value: str) -> str:
             i += 1
         return i
 
-    for slot in parse(pattern):
+    for slot in slots:
         if slot.kind == "lit":
             out.append(slot.literal)
 

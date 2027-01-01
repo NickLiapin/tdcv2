@@ -35,7 +35,6 @@ fn slot<'t>(
 fn tag<'t>(el: &'t Element, blank: &dyn Fn(&str) -> bool, vars: &BTreeMap<&'t str, bool>) -> bool {
     let attr = |name: &str| el.attr_value(name).unwrap_or("");
     let inside = || slot(&el.children, blank, vars);
-    let masked = |text: &str| mask::apply(attr("pattern"), text).is_ok_and(|out| out.is_empty());
     match el.name.as_str() {
         // Never an empty text: a number, and the two that only choose — a <test> between
         // branches, an <index> into a list.
@@ -50,7 +49,7 @@ fn tag<'t>(el: &'t Element, blank: &dyn Fn(&str) -> bool, vars: &BTreeMap<&'t st
             .filter(|child| is_element(child))
             .all(|child| tag(child, blank, vars)),
         "pad" => int_attr(el, "width", 0).unwrap_or(0) < 1 && inside(),
-        "mask" => (inside() && masked("")) || masked("x"),
+        "mask" => inside() || mask::apply(attr("pattern"), "x").is_ok_and(|out| out.is_empty()),
         "slice" => {
             let to = el
                 .attr_value("to")

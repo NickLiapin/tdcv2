@@ -16,9 +16,7 @@ export const CASE_TRANSFORMS = ['upper', 'lower', 'capitalize', 'title'] as cons
  * first, then case), or `undefined` if neither applies. Used as a post-processor
  * in both the in-memory and streaming engines.
  *
- * An empty cell stays empty. A mask prints its own characters whatever it is handed, so a value
- * `missing=` took away used to come out as `-` or `() -`, and nothing downstream could tell the
- * hole from a value. A `missing_as` marker is a text like any other and is masked.
+ * An empty cell stays empty. A `missing_as` marker is a text like any other and is masked.
  */
 export function genFormatter(
   mask: string | undefined,
@@ -285,8 +283,13 @@ function wordSpans(chars: readonly string[]): { start: number; end: number }[] {
  * The input
  * length is unknown until render time, so there is nothing to validate against,
  * and aborting a million-row run over one short value is worse than a gap.
+ *
+ * Nothing stays nothing: a phone that `missing=` took away came out as `() -`, and nobody
+ * downstream could tell the hole from a value.
  */
 export function applyMask(pattern: string, input: string): string {
+  const slots = parseMask(pattern);
+  if (input === '') return '';
   const chars = Array.from(input);
   const used = new Array<boolean>(chars.length).fill(false);
   const isSpace = (i: number): boolean => /\s/u.test(chars[i] ?? '');
@@ -320,7 +323,7 @@ export function applyMask(pattern: string, input: string): string {
   const spans = wordSpans(chars);
   let out = '';
 
-  for (const slot of parseMask(pattern)) {
+  for (const slot of slots) {
     switch (slot.kind) {
       case 'lit':
         out += slot.text;

@@ -67,10 +67,8 @@ public final class ComputeBlanks {
         return n.children().stream().allMatch(child -> tag(child, blank, vars));
       case "pad":
         return Compute.intAttr(n, "width", 0) < 1 && inside;
-      case "mask": {
-        String pattern = n.attrs().getOrDefault("pattern", "");
-        return (inside && Mask.apply(pattern, "").isEmpty()) || Mask.apply(pattern, "x").isEmpty();
-      }
+      case "mask":
+        return inside || Mask.apply(n.attrs().getOrDefault("pattern", ""), "x").isEmpty();
       case "slice": {
         Integer to = n.attrs().get("to") == null ? null : Compute.intAttr(n, "to", 0);
         return inside || Transforms.slice("x", Compute.intAttr(n, "from", 0), to).isEmpty();

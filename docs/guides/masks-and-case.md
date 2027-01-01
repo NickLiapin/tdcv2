@@ -82,6 +82,9 @@ Most examples below use the filter route, which lives in
 [interpolation](../core-concepts/output-formatting.md#filters). Each compute tag is
 documented in [Strings & formatting](../compute/strings.md#top).
 
+On every route an empty value stays empty: a phone that [`missing=`](missing-data.md#top) took away
+does not print as `() -`.
+
 ## Mask — cut and space out
 
 **Problem.** A number arrives as one glued-together string (`378984323`) — you can't

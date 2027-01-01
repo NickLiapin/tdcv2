@@ -33,6 +33,11 @@ enum Slot {
 }
 
 pub fn apply(pattern: &str, input: &str) -> EngineResult<String> {
+    let slots = parse(pattern)?;
+    if input.is_empty() {
+        // Nothing stays nothing: an empty cell is a hole.
+        return Ok(String::new());
+    }
     // Code points, not bytes and not grapheme clusters: `x` takes one character
     // the way the reference counts them, so a surrogate pair is never split and a
     // combining mark still counts as its own slot.
@@ -41,7 +46,7 @@ pub fn apply(pattern: &str, input: &str) -> EngineResult<String> {
     let spans = word_spans(&chars);
     let mut result = String::new();
 
-    for slot in parse(pattern)? {
+    for slot in slots {
         match slot {
             Slot::Literal(c) => result.push(c),
 

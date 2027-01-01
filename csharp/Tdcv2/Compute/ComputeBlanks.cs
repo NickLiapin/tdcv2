@@ -79,12 +79,7 @@ public static partial class Compute
             case "pad":
                 return IntAttr(n, "width", 0) < 1 && Inside();
             case "mask":
-            {
-                string pattern = n.Attrs.GetValueOrDefault("pattern", "");
-                return (Inside() && Mask.Apply(pattern, "").Length == 0)
-                    || Mask.Apply(pattern, "x").Length == 0;
-            }
-
+                return Inside() || Mask.Apply(n.Attrs.GetValueOrDefault("pattern", ""), "x").Length == 0;
             case "slice":
             {
                 int? to = n.Attrs.ContainsKey("to") ? IntAttr(n, "to", 0) : null;

@@ -85,6 +85,9 @@ La mayoría de los ejemplos de abajo usan la ruta del filtro, que vive en la
 [interpolación](../core-concepts/output-formatting.md#filtros). Cada etiqueta de compute
 tiene además su casa en [Cadenas y formato](../compute/strings.md#top).
 
+En todas las rutas un valor vacío queda vacío: un teléfono que [`missing=`](missing-data.md#top) quitó
+no se imprime como `() -`.
+
 ## Máscara — cortar y espaciar
 
 **Problema.** Un número llega como una sola cadena pegada (`378984323`) — no se ve dónde
