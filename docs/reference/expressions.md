@@ -139,9 +139,14 @@ One edge worth knowing: −2⁶³ can be reached by arithmetic but not written a
 
 ## Fractions
 
-A fraction is printed with the shortest digits that read back as the same number, so `0.1 + 0.2` is
-`0.30000000000000004`. An exponent appears only from `1e+21` up and below `1e-6`. `decimals=` on the
-[formula](../generators/formula.md#top) rounds the result.
+Numbers of up to fifteen digits are counted as they are written: `0.1 + 0.2` is `0.3`, and
+`100 * 1.1 > 110` is false. That holds for `+ - * / %`, for comparisons, for `pow` with a whole
+exponent, and for `sum`, `mean`, `median` and `stddev`. A number with more digits, such as `1 / 3` or
+`sqrt(2)`, is a double of about sixteen digits, and so is what is computed from it.
+
+A fraction is printed with the shortest digits that read back as the same number. An exponent appears
+only from `1e+21` up and below `1e-6`. `decimals=` on the [formula](../generators/formula.md#top) rounds
+the number that would be printed, a half away from zero: `56.025` becomes `56.03`.
 
 A text column takes part in arithmetic when its text is a number: `42`, `.5`, `1e3`, `0x10`. Text such
 as `1,5` or `1 000` is not one.
@@ -245,8 +250,8 @@ every sign after the first in a row of them, as in `!!A`.
 | `degrees(x)` `radians(x)`  | 1      | between the two ways of writing an angle         |
 | `prev(Column, initial)`    | 2      | that column one row back — needs `mode="sequential"`, see below |
 
-The operators — comparisons, the logical connectives and arithmetic — are exact, built from
-what IEEE-754 pins down, so the five implementations cannot disagree about them. The
+The operators — comparisons, the logical connectives and arithmetic — give the double nearest to
+the exact answer, so the five implementations cannot disagree about them. The
 FUNCTIONS in the table above are the ones TDC computes itself, which is why each carries an
 accuracy bound rather than a promise of exactness.
 

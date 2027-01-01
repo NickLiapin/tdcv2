@@ -29,13 +29,12 @@ def _draw(attrs: dict[str, str], count: int) -> list[str]:
 @pytest.mark.parametrize(
     ("value", "decimals", "expected"),
     [
-        # 1.005 is stored as 1.00499999999999989, so it rounds DOWN. Rounding the printed
-        # "1.005" instead would answer 1.01 and diverge from the reference on money columns.
-        (1.005, 2, "1.00"),
+        # 1.005 is stored as 1.00499999999999989, and it is the written number that is rounded.
+        (1.005, 2, "1.01"),
         (2.5, 0, "3"),
         (-2.5, 0, "-3"),
-        (1.45, 1, "1.4"),
-        # A value that rounds to zero prints as zero — not JavaScript's "-0.00".
+        (1.45, 1, "1.5"),
+        # A value that rounds to zero prints as zero, without a minus.
         (-0.004, 2, "0.00"),
         (-0.0, 2, "0.00"),
         (1234.5678, 3, "1234.568"),

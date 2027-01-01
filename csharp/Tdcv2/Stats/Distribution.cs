@@ -266,24 +266,26 @@ public static class Distribution
         return Numbers.WithPoint(whole.ToString(CultureInfo.InvariantCulture), decimals);
     }
 
-    /// <summary>
-    /// JavaScript's <c>Number.prototype.toFixed</c>, which is what every implementation matches.
-    /// </summary>
+    /// <summary><paramref name="value"/> rounded to so many places, a half away from zero.</summary>
     /// <remarks>
-    /// <para>NOT .NET's <c>"F"</c> format, which rounds a tie to the EVEN digit: 20.5 comes out
-    /// 20 there and 21 in the reference. On a swept quantile column, where exact halves are
-    /// common rather than rare, that put a wrong number in one cell in twenty.</para>
+    /// <para>What is rounded is the number the value is printed as. The double behind 56.025 is a
+    /// little less than that, and a tax printed in full as 56.025 became 56.02.</para>
     ///
-    /// <para>The digits are expanded EXACTLY before the rounding decision is made, so a value
-    /// that merely prints like a tie is told apart from one that is a tie. A double is
-    /// <c>m × 2^e</c>; for <c>e &lt; 0</c> that is <c>m × 5^|e| / 10^|e|</c>, so multiplying the
-    /// mantissa by five <c>|e|</c> times gives the whole expansion.</para>
+    /// <para>A number of more than fifteen digits has no such shorter writing, and there the double
+    /// itself is rounded, from its EXACT digits. A double is <c>m × 2^e</c>; for <c>e &lt; 0</c>
+    /// that is <c>m × 5^|e| / 10^|e|</c>, so multiplying the mantissa by five <c>|e|</c> times gives
+    /// the whole expansion. Not .NET's <c>"F"</c> format, which rounds a tie to the EVEN digit.</para>
     /// </remarks>
     public static string ToFixed(double value, int decimals)
     {
         if (double.IsNaN(value) || double.IsInfinity(value) || Math.Abs(value) >= 1e21)
         {
             return Numbers.ToText(value);
+        }
+
+        if (Stats.Decimals.Written(value) is (long units, int scale))
+        {
+            return Stats.Decimals.Rounded(units, scale, decimals);
         }
 
         // A value that rounds to zero prints as zero, below. JavaScript's toFixed keeps the input's

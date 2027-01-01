@@ -34,6 +34,13 @@ page — is tracked in that implementation's own changelog:
 
 ### Fixed
 
+- **Arithmetic on fractions was off in the last digit, and money a cent off**
+  ([#193](https://github.com/NickLiapin/tdcv2/issues/193)). `0.1 + 0.2` was `0.30000000000000004`,
+  7.5% of 747 with `decimals="2"` came out `56.02` instead of `56.03`, and `100 * 1.1 > 110` was true. On
+  2–3% of the rows of a tax column the cents were wrong. Numbers of up to fifteen digits are counted
+  as they are written now, in `+ - * / %`, in comparisons, in `pow` with a whole exponent and in
+  `sum`, `mean`, `median` and `stddev`, and `decimals=` rounds the number that would be printed, a
+  half away from zero. **Formulas and statistics over fractions change their last digits once.**
 - **A `per="Day"` pool stopped on a `Day` it had printed itself**
   ([#115](https://github.com/NickLiapin/tdcv2/issues/115)). When `Day` was a template, a field of
   another pool, or `if=` branches with different formats, a member measuring a date from it stopped

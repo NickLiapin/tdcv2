@@ -10,17 +10,11 @@
 //! | `-0.25` | `-0.3` | `-0.2` |
 //! | `0.125` (to 2) | `0.13` | `0.12` |
 //!
-//! So it is written out. The Python port hit this first and its note is worth
-//! repeating: the tie is decided on the number the double **actually holds**,
-//! not on the short decimal that prints back as it. Those two rules disagree
-//! more often than they look like they should — `1.005` is stored as
-//! `1.00499999999999989…`, so it rounds DOWN to `1.00`, and a port that rounded
-//! the printed `"1.005"` would answer `1.01` and diverge on every price.
-//!
-//! Getting that right means working with the double's exact decimal expansion,
-//! which always terminates: a finite double is `m × 2^e`, and for `e < 0` that
-//! is `m × 5^|e|` over `10^|e|`. So the expansion is computed exactly, in
-//! decimal, and rounded there.
+//! So it is written out. A number of up to fifteen digits is rounded as it is
+//! written (`crate::decimals`). A longer one is the double itself, and its exact
+//! decimal expansion always terminates: a finite double is `m × 2^e`, and for
+//! `e < 0` that is `m × 5^|e|` over `10^|e|`. So the expansion is computed
+//! exactly, in decimal, and rounded there.
 
 use crate::format::whitespace;
 
@@ -141,10 +135,19 @@ pub fn with_point(units: i128, decimals: usize) -> String {
     )
 }
 
-/// `value` rounded to `decimals` places, as JavaScript's `toFixed` rounds it.
+/// `value` rounded to `decimals` places, a half away from zero.
+///
+/// What is rounded is the number the value is printed as. The double behind 56.025 is a
+/// little less than that, and a tax printed in full as 56.025 became 56.02. A number of
+/// more than fifteen digits has no such shorter writing, and there the double itself is
+/// rounded.
 pub fn to_fixed(value: f64, decimals: usize) -> String {
     if value.is_nan() || value.is_infinite() || value.abs() >= 1e21 {
         return to_text(value);
+    }
+    if let Some(written) = crate::decimals::written(value) {
+        let kept = decimals.min(crate::decimals::WIDEST_SCALE);
+        return with_point(written.at_places(kept), kept) + &"0".repeat(decimals - kept);
     }
 
     let negative = value < 0.0;

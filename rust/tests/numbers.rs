@@ -118,11 +118,10 @@ fn a_counter_past_the_end_is_refused_by_name() {
 }
 
 #[test]
-fn to_fixed_matches_javascript_on_the_cases_the_two_languages_disagree_about() {
-    // `(v).toFixed(d)` in node, verbatim.
+fn to_fixed_rounds_the_written_number_a_half_away_from_zero() {
     let cases: &[(f64, usize, &str)] = &[
-        // A true tie: JavaScript rounds away from zero, Rust's own formatter
-        // rounds to even and would answer "0.2".
+        // A half goes away from zero. Rust's own formatter rounds it to even and
+        // would answer "0.2".
         (0.25, 1, "0.3"),
         (-0.25, 1, "-0.3"),
         (0.125, 2, "0.13"),
@@ -131,15 +130,14 @@ fn to_fixed_matches_javascript_on_the_cases_the_two_languages_disagree_about() {
         (1.5, 0, "2"),
         (-2.5, 0, "-3"),
         (-0.5, 0, "-1"),
-        // Not ties at all, though they are written as if they were. 1.005 is
-        // held as 1.00499999999999989…, so it rounds DOWN — and a port that
-        // rounded the printed "1.005" would answer 1.01 on every price column.
-        (1.005, 2, "1.00"),
-        (-1.005, 2, "-1.00"),
-        (2.675, 2, "2.67"),
-        (9.995, 2, "9.99"),
-        (0.35, 1, "0.3"),
-        (1.45, 1, "1.4"),
+        // A half as it is written, though the double is a little less: 1.005 is
+        // held as 1.00499999999999989….
+        (1.005, 2, "1.01"),
+        (-1.005, 2, "-1.01"),
+        (2.675, 2, "2.68"),
+        (9.995, 2, "10.00"),
+        (0.35, 1, "0.4"),
+        (1.45, 1, "1.5"),
         (2.675, 1, "2.7"),
         // Carrying all the way into a new digit.
         (99.995, 2, "100.00"),
@@ -152,7 +150,7 @@ fn to_fixed_matches_javascript_on_the_cases_the_two_languages_disagree_about() {
         // where a short decimal stops describing it.
         (1234.5678, 3, "1234.568"),
         (123_456_789.123_456_79, 6, "123456789.123457"),
-        (0.1, 20, "0.10000000000000000555"),
+        (1.0 / 3.0, 20, "0.33333333333333331483"),
         (0.333_333_333_333_333_3, 10, "0.3333333333"),
         (7.0, 0, "7"),
         (100.0, 0, "100"),
@@ -205,11 +203,14 @@ fn to_text_writes_a_whole_number_without_a_point() {
 
 #[test]
 fn the_exact_expansion_is_exact_and_not_merely_long() {
-    // 0.1 to twenty places shows the double's real value. A port that formatted
-    // through an f64 intermediate loses this at about seventeen digits and
-    // starts printing zeros, which looks plausible and is not the number.
-    assert_eq!(to_fixed(0.1, 20), "0.10000000000000000555");
-    assert_eq!(to_fixed(0.1, 30), "0.100000000000000005551115123126");
+    // A number of more than fifteen digits is the double itself, and twenty places
+    // show its real value. A port that formatted through an f64 intermediate loses
+    // this at about seventeen digits and starts printing zeros, which looks
+    // plausible and is not the number.
+    assert_eq!(to_fixed(1.0 / 3.0, 20), "0.33333333333333331483");
+    assert_eq!(to_fixed(1.0 / 3.0, 30), "0.333333333333333314829616256247");
+    // 0.1 is 0.1 to any number of places.
+    assert_eq!(to_fixed(0.1, 30), "0.100000000000000000000000000000");
 
     // The smallest subnormal. Nothing in a config produces it; it is here
     // because it is the value that breaks an expansion built on the implicit

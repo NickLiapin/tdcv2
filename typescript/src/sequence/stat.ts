@@ -43,9 +43,9 @@
  */
 
 import { accumulateColumn, isNumberText, meanText, medianText, roundText } from './accumulate.js';
-import * as TdcMath from '../math/tdc-math.js';
 import { sequenceValueAt } from './types.js';
 import type { Sequence, SequenceSpec } from './types.js';
+import { average, standardDeviation } from '../lib/decimal.js';
 import { toFixedText } from '../lib/fixed.js';
 import { plainWhole } from '../lib/plain-number.js';
 
@@ -137,40 +137,21 @@ export function statisticOf(
 
   const numbers = present.map((v) => Number(v));
   const answer =
-    op === 'mean' ? mean(numbers) : op === 'median' ? median(numbers) : stddev(numbers);
+    op === 'mean'
+      ? average(numbers)
+      : op === 'median'
+        ? median(numbers)
+        : standardDeviation(numbers);
   return decimals === undefined ? String(answer) : fixed(answer, decimals);
-}
-
-function mean(values: readonly number[]): number {
-  return values.reduce((a, b) => a + b, 0) / values.length;
 }
 
 function median(values: readonly number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
   const half = Math.trunc(sorted.length / 2);
-  if (sorted.length % 2 === 1) return sorted[half] ?? Number.NaN;
-  return ((sorted[half - 1] ?? Number.NaN) + (sorted[half] ?? Number.NaN)) / 2;
+  return average(sorted.slice(sorted.length % 2 === 1 ? half : half - 1, half + 1));
 }
 
-/** The POPULATION standard deviation — divided by n, matching `stddev()` in an expression. */
-function stddev(values: readonly number[]): number {
-  const average = mean(values);
-  const variance =
-    values.reduce((acc, v) => acc + (v - average) * (v - average), 0) / values.length;
-  return TdcMath.sqrt(variance);
-}
-
-/**
- * `decimals=` applied to a standard deviation, which is a square root and has no exact text.
- *
- * `toFixed` and nothing hand-rolled, deliberately. The first draft multiplied by
- * 10^decimals and floored — which introduces a rounding error of its own before
- * the rounding rule ever runs, so two implementations could land on either side
- * of a tie for the same input. `toFixed` works on the decimal expansion of the
- * double itself, the four ports already imitate it exactly for `decimals=` on
- * <gen type="number">, and reusing it means the attribute means one thing across
- * the whole engine rather than two.
- */
+/** `decimals=` applied to a standard deviation, which is a square root and has no exact text. */
 function fixed(value: number, decimals: number): string {
   if (!Number.isFinite(value)) return String(value);
   return toFixedText(value, decimals);

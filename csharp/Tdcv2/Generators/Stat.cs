@@ -154,9 +154,9 @@ internal static class Stat
         double[] figures = present.Select(AsNumber).ToArray();
         double answer = op switch
         {
-            "mean" => Mean(figures),
+            "mean" => Stats.Decimals.Average(figures),
             "median" => Median(figures),
-            _ => StdDev(figures),
+            _ => Stats.Decimals.StandardDeviation(figures),
         };
         return decimals is null ? Stats.Numbers.ToText(answer) : Fixed(answer, decimals.Value);
     }
@@ -167,35 +167,15 @@ internal static class Stat
             ? v
             : double.NaN;
 
-    private static double Mean(double[] values) => values.Sum() / values.Length;
-
     private static double Median(double[] values)
     {
         double[] sorted = (double[])values.Clone();
         Array.Sort(sorted);
         int half = sorted.Length / 2;
-        return sorted.Length % 2 == 1 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2;
+        return sorted.Length % 2 == 1 ? sorted[half] : Stats.Decimals.Average(sorted[half - 1], sorted[half]);
     }
 
-    /// <summary>
-    /// The POPULATION standard deviation — divided by n, matching <c>stddev()</c> in an expression.
-    /// </summary>
-    private static double StdDev(double[] values)
-    {
-        double average = Mean(values);
-        double variance = values.Sum(v => (v - average) * (v - average)) / values.Length;
-        return Maths.TdcMath.Sqrt(variance);
-    }
-
-    /// <summary>
-    /// <c>decimals=</c> applied to a standard deviation, a square root that has no exact text.
-    /// </summary>
-    /// <remarks>
-    /// The same ToFixed <c>decimals=</c> on <c>&lt;gen type="number"&gt;</c> already uses, and
-    /// nothing hand-rolled: multiplying by 10^decimals and flooring introduces a rounding error of
-    /// its own before the rounding rule ever runs, so two implementations could land on either
-    /// side of a tie for the same input.
-    /// </remarks>
+    /// <summary><c>decimals=</c> applied to a standard deviation, a square root that has no exact text.</summary>
     private static string Fixed(double value, int decimals) =>
         double.IsNaN(value) || double.IsInfinity(value)
             ? Stats.Numbers.ToText(value)

@@ -1,6 +1,7 @@
 package io.github.nickliapin.tdc.generators;
 
 import io.github.nickliapin.tdc.format.Whitespace;
+import io.github.nickliapin.tdc.lib.Decimals;
 import io.github.nickliapin.tdc.lib.Fixed;
 import io.github.nickliapin.tdc.lib.Numbers;
 import java.util.ArrayList;
@@ -158,11 +159,11 @@ public final class Stat {
     }
     double answer;
     if ("mean".equals(op)) {
-      answer = mean(figures);
+      answer = Decimals.average(figures);
     } else if ("median".equals(op)) {
       answer = median(figures);
     } else {
-      answer = stdDev(figures);
+      answer = Decimals.standardDeviation(figures);
     }
     return decimals == null ? Numbers.toText(answer) : fixed(answer, decimals);
   }
@@ -176,39 +177,14 @@ public final class Stat {
     }
   }
 
-  private static double mean(double[] values) {
-    double sum = 0;
-    for (double v : values) {
-      sum += v;
-    }
-    return sum / values.length;
-  }
-
   private static double median(double[] values) {
     double[] sorted = values.clone();
     Arrays.sort(sorted);
     int half = sorted.length / 2;
-    return sorted.length % 2 == 1 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2;
+    return sorted.length % 2 == 1 ? sorted[half] : Decimals.average(sorted[half - 1], sorted[half]);
   }
 
-  /** The POPULATION standard deviation — divided by n, matching {@code stddev()} in an expression. */
-  private static double stdDev(double[] values) {
-    double average = mean(values);
-    double variance = 0;
-    for (double v : values) {
-      variance += (v - average) * (v - average);
-    }
-    return io.github.nickliapin.tdc.mathx.TdcMath.sqrt(variance / values.length);
-  }
-
-  /**
-   * {@code decimals=} applied to a standard deviation, a square root that has no exact text.
-   *
-   * <p>The same {@link Fixed#toFixed} that {@code decimals=} on {@code <gen type="number">}
-   * already uses, and nothing hand-rolled: multiplying by 10^decimals and flooring introduces a
-   * rounding error of its own before the rounding rule ever runs, so two implementations could
-   * land on either side of a tie for the same input.
-   */
+  /** {@code decimals=} applied to a standard deviation, a square root that has no exact text. */
   private static String fixed(double value, int decimals) {
     return Fixed.toFixed(value, decimals);
   }

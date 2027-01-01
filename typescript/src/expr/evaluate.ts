@@ -22,6 +22,17 @@
 
 import type jsep from 'jsep';
 
+import {
+  average,
+  dividedBy,
+  minus,
+  plus,
+  power,
+  remainder,
+  standardDeviation,
+  times,
+  total,
+} from '../lib/decimal.js';
 import { isInt64 } from '../lib/int64.js';
 import * as TdcMath from '../math/tdc-math.js';
 import { hashUnit, noiseUnit } from '../prng/seekable.js';
@@ -555,13 +566,13 @@ const FUNCTIONS: Readonly<Record<string, (args: readonly unknown[]) => unknown>>
       // every() above proved none is null, and the compiler narrowed with it.
       return checkedInteger(whole.reduce((x, y) => x + y, 0n));
     }
-    return items.reduce((x: number, v) => x + asNumber(v), 0);
+    return total(items.map(asNumber));
   },
   /** The average. Always a double: a mean is a ratio, and ratios are not whole. */
   mean: (a) => {
     const items = listOf(a, 0);
     if (items.length === 0) return Number.NaN;
-    return items.reduce((x: number, v) => x + asNumber(v), 0) / items.length;
+    return average(items.map(asNumber));
   },
   /** The middle value; with an even count, the average of the two middle ones. */
   median: (a) => {
@@ -571,7 +582,7 @@ const FUNCTIONS: Readonly<Record<string, (args: readonly unknown[]) => unknown>>
     if (items.length === 0) return Number.NaN;
     const half = Math.trunc(items.length / 2);
     if (items.length % 2 === 1) return items[half] ?? Number.NaN;
-    return ((items[half - 1] ?? Number.NaN) + (items[half] ?? Number.NaN)) / 2;
+    return average(items.slice(half - 1, half + 1));
   },
   /**
    * The POPULATION standard deviation — divided by n, not by n−1.
@@ -583,9 +594,7 @@ const FUNCTIONS: Readonly<Record<string, (args: readonly unknown[]) => unknown>>
   stddev: (a) => {
     const items = listOf(a, 0).map((v) => asNumber(v));
     if (items.length === 0) return Number.NaN;
-    const average = items.reduce((x, v) => x + v, 0) / items.length;
-    const variance = items.reduce((x, v) => x + (v - average) * (v - average), 0) / items.length;
-    return TdcMath.sqrt(variance);
+    return standardDeviation(items);
   },
   ends_with: (a) => text(a, 0).endsWith(text(a, 1)),
   is_empty: (a) => text(a, 0).length === 0,
@@ -670,13 +679,16 @@ const FUNCTIONS: Readonly<Record<string, (args: readonly unknown[]) => unknown>>
    * t=0. A generator whose endpoints drift by an ulp is a generator whose `if=`
    * comparisons stop meaning what they say. t outside [0, 1] extrapolates.
    */
-  lerp: (a) => num(a, 0) * (1 - num(a, 2)) + num(a, 1) * num(a, 2),
+  lerp: (a) => {
+    const t = num(a, 2);
+    return plus(times(num(a, 0), minus(1, t)), times(num(a, 1), t));
+  },
   lgamma: (a) => TdcMath.lgamma(num(a, 0)),
   log: (a) => TdcMath.log(num(a, 0)),
   log10: (a) => TdcMath.log10(num(a, 0)),
   log1p: (a) => TdcMath.log1p(num(a, 0)),
   log2: (a) => TdcMath.log2(num(a, 0)),
-  pow: (a) => TdcMath.pow(num(a, 0), num(a, 1)),
+  pow: (a) => power(num(a, 0), num(a, 1)),
   sin: (a) => TdcMath.sin(num(a, 0)),
   sign: (a) => TdcMath.sign(num(a, 0)),
   sinh: (a) => TdcMath.sinh(num(a, 0)),
@@ -818,13 +830,11 @@ function membership(left: unknown, right: unknown): boolean {
  * for `<mod>` and answers 1 (`compute/value.ts`, euclideanMod), so a `%` that
  * borrowed the host convention would make one engine give two different
  * answers to the same question depending on which layer the author reached
- * for. Same algorithm as `<mod>`, written for doubles.
+ * for.
  */
 function euclideanRemainder(a: number, b: number): number {
   if (b === 0) throw new Error('the right side of % must not be zero');
-  const abs = Math.abs(b);
-  const r = a % abs;
-  return r < 0 ? r + abs : r;
+  return remainder(a, b);
 }
 
 function applyBinary(op: string, left: unknown, right: unknown): unknown {
@@ -885,7 +895,7 @@ function applyBinary(op: string, left: unknown, right: unknown): unknown {
       // case the escape hatch was ever meant to serve.
       const ln = numericOperand(left);
       const rn = numericOperand(right);
-      if (ln !== undefined && rn !== undefined) return ln + rn;
+      if (ln !== undefined && rn !== undefined) return plus(ln, rn);
       // One side is text, so the two are joined — whatever the other side is. A whole number
       // used to join (`Name + 5`) and a decimal to be refused (`Name + 5.5`). A calculation
       // with no answer stays one: `Name + 0/0` must not print the word "NaN".
@@ -894,18 +904,18 @@ function applyBinary(op: string, left: unknown, right: unknown): unknown {
     }
     case '-': {
       const whole = bothWhole(left, right);
-      return whole ? checkedInteger(whole[0] - whole[1]) : asNumber(left) - asNumber(right);
+      return whole ? checkedInteger(whole[0] - whole[1]) : minus(asNumber(left), asNumber(right));
     }
     case '*': {
       const whole = bothWhole(left, right);
-      return whole ? checkedInteger(whole[0] * whole[1]) : asNumber(left) * asNumber(right);
+      return whole ? checkedInteger(whole[0] * whole[1]) : times(asNumber(left), asNumber(right));
     }
     case '/':
       // Division alone stays in floating point, always. It is not closed over
       // the whole numbers — 7/2 is not one — and a rule that returns an exact
       // answer only when the division happens to come out even would be a rule
       // nobody could hold in their head.
-      return asNumber(left) / asNumber(right);
+      return dividedBy(asNumber(left), asNumber(right));
     case '%': {
       const whole = bothWhole(left, right);
       if (whole && whole[1] !== 0n) {

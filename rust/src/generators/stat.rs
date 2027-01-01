@@ -137,9 +137,9 @@ pub fn statistic(
 
     let figures: Vec<f64> = present.iter().map(|v| as_number(v)).collect();
     let answer = match op {
-        "mean" => mean(&figures),
+        "mean" => crate::decimals::average(&figures),
         "median" => median(&figures),
-        _ => stddev(&figures),
+        _ => crate::decimals::standard_deviation(&figures),
     };
     Ok(match decimals {
         None => numbers::to_text(answer),
@@ -153,10 +153,6 @@ fn as_number(raw: &str) -> f64 {
     raw.trimmed().parse::<f64>().unwrap_or(f64::NAN)
 }
 
-fn mean(values: &[f64]) -> f64 {
-    values.iter().sum::<f64>() / values.len() as f64
-}
-
 fn median(values: &[f64]) -> f64 {
     let mut sorted = values.to_vec();
     sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(Ordering::Equal));
@@ -164,29 +160,11 @@ fn median(values: &[f64]) -> f64 {
     if sorted.len() % 2 == 1 {
         sorted[half]
     } else {
-        (sorted[half - 1] + sorted[half]) / 2.0
+        crate::decimals::average(&sorted[half - 1..=half])
     }
 }
 
-/// The POPULATION standard deviation — divided by n, matching `stddev()` in an expression.
-fn stddev(values: &[f64]) -> f64 {
-    let average = mean(values);
-    let variance = values
-        .iter()
-        .map(|v| (v - average) * (v - average))
-        .sum::<f64>()
-        / values.len() as f64;
-    crate::math::sqrt(variance)
-}
-
 /// `decimals=` applied to a standard deviation, a square root that has no exact text.
-///
-/// `numbers::to_fixed` and nothing hand-rolled, deliberately. Multiplying by
-/// 10^decimals and flooring introduces a rounding error of its own before the
-/// rounding rule ever runs, so two implementations could land on either side of
-/// a tie for the same input. `to_fixed` works on the decimal expansion of the
-/// double itself, is what `decimals=` on `<gen type="number">` already uses, and
-/// so the attribute means one thing across the whole engine rather than two.
 fn fixed(value: f64, decimals: usize) -> String {
     numbers::to_fixed(value, decimals)
 }

@@ -14,6 +14,7 @@ pub mod archive;
 pub mod cli;
 pub mod compute;
 pub mod date;
+pub mod decimals;
 pub mod distribution;
 pub mod engine;
 pub mod errors;

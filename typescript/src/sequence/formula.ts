@@ -76,7 +76,7 @@ export function formulaDecimals(attrs: Record<string, string>): number | undefin
  * One evaluated answer, as the text that goes in the cell.
  *
  * The rendering rule is `stat`'s, deliberately and not by coincidence: without
- * `decimals=` the full value is printed, with it `toFixed` rounds. The same
+ * `decimals=` the full value is printed, with it `toFixedText` rounds. The same
  * question deserves the same answer in both places, and `stat`'s version is
  * already pinned across five implementations by shared fixtures.
  *

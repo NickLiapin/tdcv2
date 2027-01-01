@@ -18,6 +18,7 @@ from collections.abc import Iterable
 from decimal import ROUND_HALF_UP, Context, Decimal
 
 from . import text
+from .decimals import decimal_of
 
 _DECIMAL = re.compile(r"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$", re.ASCII)
 _WHOLE = re.compile(r"^[+-]?[0-9]+\Z")
@@ -85,23 +86,20 @@ _WIDE = Context(prec=1200)
 
 
 def to_fixed(value: float, decimals: int) -> str:
-    """``value`` rounded to ``decimals`` places, as JavaScript's ``toFixed`` rounds it.
+    """``value`` rounded to ``decimals`` places, a half away from zero.
 
-    Ties go away from zero, and the tie is decided on the number the double ACTUALLY holds, not on
-    the short decimal that prints back as it. Those two rules disagree more often than they look
-    like they should: 1.005 is stored as 1.00499999999999989, so it rounds DOWN to 1.00 — and a
-    port that rounded the printed "1.005" instead would answer 1.01 and diverge on money columns.
+    What is rounded is the number the value is printed as. The double behind 56.025 is a little less
+    than that, and a tax printed in full as 56.025 became 56.02. A number of more than fifteen
+    digits has no such shorter writing, and there the double itself is rounded.
+
+    A value that rounds to zero is printed as zero, without a minus.
     """
     if math.isnan(value) or math.isinf(value) or abs(value) >= 1e21:
         return to_text(value)
-    quantum = Decimal(1).scaleb(-decimals)
-    rounded = Decimal(value).quantize(quantum, rounding=ROUND_HALF_UP, context=_WIDE)
-    if rounded == 0:
-        # A value that rounds to zero prints as zero, without the sign JavaScript's toFixed keeps
-        # ("-0.00"): it compared unequal to 0.00 and read as a bug in a report, and the Java port
-        # printed 0.00 all along. One rule in all five now.
-        return format(abs(rounded), "f")
-    return format(rounded, "f")
+    written = decimal_of(value)
+    exact = Decimal(value) if written is None else Decimal(written[0]).scaleb(-written[1], _WIDE)
+    rounded = exact.quantize(Decimal(1).scaleb(-decimals), rounding=ROUND_HALF_UP, context=_WIDE)
+    return format(abs(rounded) if rounded == 0 else rounded, "f")
 
 
 def plain_number(raw: str) -> float:

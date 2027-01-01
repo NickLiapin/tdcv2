@@ -3,6 +3,7 @@ package io.github.nickliapin.tdc.expr;
 import io.github.nickliapin.tdc.format.Transforms;
 import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.generators.Repeat;
+import io.github.nickliapin.tdc.lib.Decimals;
 import io.github.nickliapin.tdc.lib.Numbers;
 import java.math.BigInteger;
 import java.util.List;
@@ -373,7 +374,7 @@ public final class Evaluate {
         Double ln = numericOperand(left);
         Double rn = numericOperand(right);
         if (ln != null && rn != null) {
-          yield (Object) (ln + rn);
+          yield (Object) Decimals.plus(ln, rn);
         }
         // One side is text, so the two are joined — whatever the other side is. A whole number used
         // to join (`Name + 5`) and a decimal to be refused (`Name + 5.5`). A calculation with no
@@ -385,19 +386,19 @@ public final class Evaluate {
       case "-" -> {
         long[] w = bothWhole(left, right);
         yield w == null
-            ? (Object) (asNumber(left) - asNumber(right))
+            ? (Object) Decimals.minus(asNumber(left), asNumber(right))
             : checked(() -> Math.subtractExact(w[0], w[1]), () -> big(w[0]).subtract(big(w[1])));
       }
       case "*" -> {
         long[] w = bothWhole(left, right);
         yield w == null
-            ? (Object) (asNumber(left) * asNumber(right))
+            ? (Object) Decimals.times(asNumber(left), asNumber(right))
             : checked(() -> Math.multiplyExact(w[0], w[1]), () -> big(w[0]).multiply(big(w[1])));
       }
       // Division alone stays in floating point, always. It is not closed over the whole
       // numbers — 7/2 is not one — and a rule that came out exact only when the division
       // happened to be even would be a rule nobody could hold in their head.
-      case "/" -> asNumber(left) / asNumber(right);
+      case "/" -> Decimals.dividedBy(asNumber(left), asNumber(right));
       case "%" -> {
         long[] w = bothWhole(left, right);
         if (w != null && w[1] != 0) {
@@ -437,9 +438,7 @@ public final class Evaluate {
     if (b == 0) {
       throw new IllegalArgumentException("the right side of % must not be zero");
     }
-    double magnitude = Math.abs(b);
-    double r = a % magnitude;
-    return r < 0 ? r + magnitude : r;
+    return Decimals.remainder(a, b);
   }
 
   /**
@@ -585,7 +584,8 @@ public final class Evaluate {
       // b at t=1 in 41 per cent of them.
       case "lerp": {
         double lt = num(args, 2);
-        return num(args, 0) * (1 - lt) + num(args, 1) * lt;
+        return Decimals.plus(
+            Decimals.times(num(args, 0), Decimals.minus(1, lt)), Decimals.times(num(args, 1), lt));
       }
       case "lgamma":
         return io.github.nickliapin.tdc.mathx.TdcMath.lgamma(num(args, 0));
@@ -646,7 +646,7 @@ public final class Evaluate {
       case "log10":
         return io.github.nickliapin.tdc.mathx.TdcMath.log10(num(args, 0));
       case "pow":
-        return io.github.nickliapin.tdc.mathx.TdcMath.pow(num(args, 0), num(args, 1));
+        return Decimals.power(num(args, 0), num(args, 1));
       case "sin":
         return io.github.nickliapin.tdc.mathx.TdcMath.sin(num(args, 0));
       case "sinh":
@@ -833,11 +833,15 @@ public final class Evaluate {
             return total;
           });
     }
-    double sum = 0;
-    for (Object item : items) {
-      sum += asNumber(item);
+    return Decimals.total(numbersOf(items));
+  }
+
+  private static double[] numbersOf(java.util.List<Object> items) {
+    double[] numbers = new double[items.size()];
+    for (int i = 0; i < numbers.length; i++) {
+      numbers[i] = asNumber(items.get(i));
     }
-    return sum;
+    return numbers;
   }
 
   /** The average. Always a double: a mean is a ratio, and ratios are not whole. */
@@ -845,11 +849,7 @@ public final class Evaluate {
     if (items.isEmpty()) {
       return Double.NaN;
     }
-    double sum = 0;
-    for (Object item : items) {
-      sum += asNumber(item);
-    }
-    return sum / items.size();
+    return Decimals.average(numbersOf(items));
   }
 
   /** The middle value; with an even count, the average of the two middle ones. */
@@ -857,13 +857,12 @@ public final class Evaluate {
     if (items.isEmpty()) {
       return Double.NaN;
     }
-    double[] sorted = new double[items.size()];
-    for (int i = 0; i < items.size(); i++) {
-      sorted[i] = asNumber(items.get(i));
-    }
+    double[] sorted = numbersOf(items);
     java.util.Arrays.sort(sorted);
     int half = sorted.length / 2;
-    return sorted.length % 2 == 1 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2;
+    return sorted.length % 2 == 1
+        ? sorted[half]
+        : Decimals.average(sorted[half - 1], sorted[half]);
   }
 
   /**
@@ -876,18 +875,7 @@ public final class Evaluate {
     if (items.isEmpty()) {
       return Double.NaN;
     }
-    double[] values = new double[items.size()];
-    double average = 0;
-    for (int i = 0; i < items.size(); i++) {
-      values[i] = asNumber(items.get(i));
-      average += values[i];
-    }
-    average /= values.length;
-    double variance = 0;
-    for (double v : values) {
-      variance += (v - average) * (v - average);
-    }
-    return io.github.nickliapin.tdc.mathx.TdcMath.sqrt(variance / values.length);
+    return Decimals.standardDeviation(numbersOf(items));
   }
 
   private static String str(Object[] args, int index) {

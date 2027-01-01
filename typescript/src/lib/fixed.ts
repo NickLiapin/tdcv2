@@ -1,15 +1,29 @@
+import { decimalOf, ten, type Decimal } from './decimal.js';
+
 /**
- * `decimals=` applied: `value` rounded to `decimals` places, the way the whole engine prints it.
+ * `decimals=` applied: `value` rounded to `decimals` places, a half away from zero.
  *
- * `toFixed`, with one difference. JavaScript keeps the sign of a value that rounds to zero —
- * `(-0.001).toFixed(2)` is `"-0.00"` — so a column of small negative amounts printed `-0.00`,
- * a string that is not equal to `0.00`, sorts apart from it, and reads as a bug in a report.
- * Java's port printed `0.00` all along, so the five already disagreed. A value that rounds to
- * zero is printed as zero now, in all five. Found by the article agent.
+ * What is rounded is the number the value is printed as. `toFixed` rounds the double behind it, and
+ * 56.025 is held as a little less than that: a tax printed in full as 56.025 became 56.02. A number
+ * of more than fifteen digits has no such shorter writing, and there `toFixed` is right.
+ *
+ * A value that rounds to zero is printed as zero, without the minus JavaScript leaves on it.
  */
 export function toFixedText(value: number, decimals: number): string {
-  const text = value.toFixed(decimals);
+  const written = decimalOf(value);
+  const text = written ? rounded(written, decimals) : value.toFixed(decimals);
   return /^-0(?:\.0+)?$/.test(text) ? text.slice(1) : text;
+}
+
+function rounded({ units, scale }: Decimal, decimals: number): string {
+  if (scale <= decimals) {
+    return withPoint(units === 0 ? '0' : String(units) + '0'.repeat(decimals - scale), decimals);
+  }
+  const unit = ten(scale - decimals);
+  const size = Math.abs(units);
+  const dropped = size % unit;
+  const kept = (size - dropped) / unit + (dropped * 2 >= unit ? 1 : 0);
+  return withPoint((units < 0 ? '-' : '') + String(kept), decimals);
 }
 
 /**

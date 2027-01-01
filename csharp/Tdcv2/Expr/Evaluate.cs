@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Numerics;
 using Tdcv2.Generators;
+using Tdcv2.Stats;
 
 namespace Tdcv2.Expr;
 
@@ -354,7 +355,7 @@ public static class Evaluate
         // Division alone stays in floating point, always. It is not closed over the whole
         // numbers — 7/2 is not one — and a rule that came out exact only when the division
         // happened to be even would be a rule nobody could hold in their head.
-        "/" => AsNumber(left) / AsNumber(right),
+        "/" => Decimals.DividedBy(AsNumber(left), AsNumber(right)),
         "%" => WholeRemainder(left, right),
         // As loose as `==`, deliberately: a text column against a list of numeric words has to
         // match, or `in` and `==` would disagree about the same pair.
@@ -378,9 +379,7 @@ public static class Evaluate
             throw new ArgumentException("the right side of % must not be zero");
         }
 
-        double magnitude = Math.Abs(b);
-        double r = a % magnitude;
-        return r < 0 ? r + magnitude : r;
+        return Decimals.Remainder(a, b);
     }
 
     /// <summary>
@@ -484,7 +483,6 @@ public static class Evaluate
                 int index = IndexValue(args, 1);
                 return index < items.Count ? items[index] ?? string.Empty : string.Empty;
             }
-
             case "sum": return SumOf(ListOf(args, 0));
             case "mean": return MeanOf(ListOf(args, 0));
             case "median": return MedianOf(ListOf(args, 0));
@@ -526,13 +524,17 @@ public static class Evaluate
             // a * (1 - t) + b * t, not a + (b - a) * t: only this form lands exactly on
             // both endpoints. Measured over 200,000 random pairs, the naive one misses
             // b at t=1 in 41 per cent of them.
-            case "lerp": { var lt = Num(2); return Num(0) * (1 - lt) + Num(1) * lt; }
+            case "lerp":
+            {
+                double lt = Num(2);
+                return Decimals.Plus(Decimals.Times(Num(0), Decimals.Minus(1, lt)), Decimals.Times(Num(1), lt));
+            }
             case "lgamma": return Maths.TdcMath.Lgamma(Num(0));
             case "log": return Maths.TdcMath.Log(Num(0));
             case "log10": return Maths.TdcMath.Log10(Num(0));
             case "log1p": return Maths.TdcMath.Log1p(Num(0));
             case "log2": return Maths.TdcMath.Log2(Num(0));
-            case "pow": return Maths.TdcMath.Pow(Num(0), Num(1));
+            case "pow": return Decimals.Power(Num(0), Num(1));
             case "sin": return Maths.TdcMath.Sin(Num(0));
             case "radians": return Maths.TdcMath.Radians(Num(0));
             case "sign": return Maths.TdcMath.Sign(Num(0));
@@ -904,18 +906,14 @@ public static class Evaluate
                 });
         }
 
-        double sum = 0;
-        foreach (object? item in items) sum += AsNumber(item);
-        return sum;
+        return Decimals.Total(items.Select(AsNumber));
     }
 
     /// <summary>The average. Always a double: a mean is a ratio, and ratios are not whole.</summary>
     private static double MeanOf(List<object?> items)
     {
         if (items.Count == 0) return double.NaN;
-        double sum = 0;
-        foreach (object? item in items) sum += AsNumber(item);
-        return sum / items.Count;
+        return Decimals.Average(items.Select(AsNumber).ToArray());
     }
 
     /// <summary>The middle value; with an even count, the average of the two middle ones.</summary>
@@ -925,7 +923,7 @@ public static class Evaluate
         List<double> sorted = items.Select(AsNumber).ToList();
         sorted.Sort();
         int half = sorted.Count / 2;
-        return sorted.Count % 2 == 1 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2;
+        return sorted.Count % 2 == 1 ? sorted[half] : Decimals.Average(sorted[half - 1], sorted[half]);
     }
 
     /// <summary>
@@ -938,13 +936,7 @@ public static class Evaluate
     private static double StdDevOf(List<object?> items)
     {
         if (items.Count == 0) return double.NaN;
-        List<double> values = items.Select(AsNumber).ToList();
-        double average = 0;
-        foreach (double v in values) average += v;
-        average /= values.Count;
-        double variance = 0;
-        foreach (double v in values) variance += (v - average) * (v - average);
-        return Maths.TdcMath.Sqrt(variance / values.Count);
+        return Decimals.StandardDeviation(items.Select(AsNumber).ToArray());
     }
 
     private static object CheckedNegate(long v) => Checked(() => checked(-v), () => -(BigInteger)v);
@@ -988,7 +980,7 @@ public static class Evaluate
         // meant to serve.
         double? ln = NumericOperand(left);
         double? rn = NumericOperand(right);
-        if (ln.HasValue && rn.HasValue) return ln.Value + rn.Value;
+        if (ln.HasValue && rn.HasValue) return Decimals.Plus(ln.Value, rn.Value);
         // One side is text, so the two are joined — whatever the other side is. A whole number
         // used to join (`Name + 5`) and a decimal to be refused (`Name + 5.5`). A calculation with
         // no answer stays one: `Name + 0/0` must not print the word "NaN".
@@ -1003,13 +995,13 @@ public static class Evaluate
     private static object WholeSubtract(object? left, object? right)
     {
         var (a, b) = BothWhole(left, right);
-        return a.HasValue ? Checked(() => checked(a.Value - b!.Value), () => (BigInteger)a.Value - b!.Value) : AsNumber(left) - AsNumber(right);
+        return a.HasValue ? Checked(() => checked(a.Value - b!.Value), () => (BigInteger)a.Value - b!.Value) : Decimals.Minus(AsNumber(left), AsNumber(right));
     }
 
     private static object WholeMultiply(object? left, object? right)
     {
         var (a, b) = BothWhole(left, right);
-        return a.HasValue ? Checked(() => checked(a.Value * b!.Value), () => (BigInteger)a.Value * b!.Value) : AsNumber(left) * AsNumber(right);
+        return a.HasValue ? Checked(() => checked(a.Value * b!.Value), () => (BigInteger)a.Value * b!.Value) : Decimals.Times(AsNumber(left), AsNumber(right));
     }
 
     private static object WholeRemainder(object? left, object? right)

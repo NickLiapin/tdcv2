@@ -143,9 +143,15 @@ positivo.
 
 ## Fracciones
 
-Una fracción se imprime con los dígitos más cortos que se leen de vuelta como el mismo número, así que
-`0.1 + 0.2` es `0.30000000000000004`. El exponente aparece solo desde `1e+21` y por debajo de `1e-6`.
-`decimals=` en la [fórmula](../generators/formula.md#top) redondea el resultado.
+Los números de hasta quince dígitos se calculan tal como están escritos: `0.1 + 0.2` es `0.3`, y
+`100 * 1.1 > 110` es falso. Vale para `+ - * / %`, para las comparaciones, para `pow` con exponente
+entero y para `sum`, `mean`, `median` y `stddev`. Un número con más dígitos, como `1 / 3` o `sqrt(2)`,
+es un doble de unos dieciséis dígitos, y también lo es lo que se calcula con él.
+
+Una fracción se imprime con los dígitos más cortos que se leen de vuelta como el mismo número. El
+exponente aparece solo desde `1e+21` y por debajo de `1e-6`. `decimals=` en la
+[fórmula](../generators/formula.md#top) redondea el número que se imprimiría, la mitad alejándose de cero:
+`56.025` pasa a ser `56.03`.
 
 Una columna de texto entra en la aritmética cuando su texto es un número: `42`, `.5`, `1e3`, `0x10`. Un
 texto como `1,5` o `1 000` no lo es.
@@ -250,9 +256,8 @@ corchete, el centro de `A ? … : B` y cada signo después del primero cuando va
 | `degrees(x)` `radians(x)`  | 1          | entre las dos formas de escribir un ángulo         |
 | `prev(Column, initial)`    | 2          | esa columna una fila atrás — requiere `mode="sequential"`, véase abajo |
 
-Los operadores — comparaciones, conectivas lógicas y aritmética — son exactos: construidos
-con lo que IEEE-754 fija sin ambigüedad, así que las cinco implementaciones no pueden
-discrepar sobre ellos. Las FUNCIONES de la tabla de arriba son las que TDC calcula por sí
+Los operadores — comparaciones, conectivas lógicas y aritmética — dan el doble más cercano a la
+respuesta exacta, así que las cinco implementaciones no pueden discrepar sobre ellos. Las FUNCIONES de la tabla de arriba son las que TDC calcula por sí
 mismo, y por eso cada una lleva una cota de precisión en vez de una promesa de exactitud.
 
 > [!NOTE]

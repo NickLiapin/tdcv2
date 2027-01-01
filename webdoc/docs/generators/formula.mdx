@@ -98,12 +98,14 @@ the config asked for something inexact. The rules are the same as everywhere els
 expression language and are written out in
 [Expressions](../reference/expressions.mdx#whole-numbers).
 
-:::caution[Two fractions are rarely equal]
-`0.1 + 0.2 == 0.3` is **false**, here and in every other language, because 0.1 has no exact
-binary form. That is honest IEEE arithmetic rather than a quirk of this engine — but it
-means a branch written as `if="A + B == 0.3"` may never fire. Compare with `<` and `>`, or
-round both sides first.
-:::
+## Fractions are counted as on paper
+
+`0.1 + 0.2` is `0.3`, `100 * 1.1` is `110`, and 7.5% of 747 is `56.025`, which `decimals="2"` prints
+as `56.03`. Numbers of up to fifteen digits are added, multiplied, divided and compared as they are
+written, and `decimals=` rounds a half away from zero.
+
+An answer with no last digit has to stop somewhere. `1 / 49` keeps about sixteen digits, so
+`1 / 49 * 49 == 1` is false. Compare such a result with `<` and `>`, or round it first.
 
 ## An empty source makes an empty answer
 

@@ -14,7 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from ..format import transforms
-from ..lib import numbers
+from ..lib import decimals, numbers
 from ..lib import text as text_lib
 from ..lib.int64 import is_int64
 from ..math import tdc_math
@@ -386,7 +386,7 @@ def _sum(args: list):
     whole = [_as_exact_int(v) for v in items]
     if items and all(v is not None for v in whole):
         return _checked_int(sum(whole))
-    return numbers.add_up(as_number(v) for v in items)
+    return decimals.total(as_number(v) for v in items)
 
 
 def _mean(args: list) -> float:
@@ -394,7 +394,7 @@ def _mean(args: list) -> float:
     items = _list_of(args, 0)
     if not items:
         return math.nan
-    return numbers.add_up(as_number(v) for v in items) / len(items)
+    return decimals.average([as_number(v) for v in items])
 
 
 def _median(args: list) -> float:
@@ -405,7 +405,7 @@ def _median(args: list) -> float:
     half = len(items) // 2
     if len(items) % 2 == 1:
         return items[half]
-    return (items[half - 1] + items[half]) / 2
+    return decimals.average(items[half - 1 : half + 1])
 
 
 def _stddev(args: list) -> float:
@@ -417,9 +417,7 @@ def _stddev(args: list) -> float:
     items = [as_number(v) for v in _list_of(args, 0)]
     if not items:
         return math.nan
-    average = numbers.add_up(items) / len(items)
-    variance = numbers.add_up((v - average) * (v - average) for v in items) / len(items)
-    return tdc_math.sqrt(variance)
+    return decimals.standard_deviation(items)
 
 
 def _arg_text(args: list, index: int) -> str:
@@ -511,13 +509,13 @@ _FUNCTIONS: dict[str, Callable[[list], object]] = {
     # a * (1 - t) + b * t, not a + (b - a) * t: only this form lands exactly on
     # both endpoints. Measured over 200,000 random pairs, the naive one misses b
     # at t=1 in 41 per cent of them.
-    "lerp": lambda a: _num(a, 0) * (1 - _num(a, 2)) + _num(a, 1) * _num(a, 2),
+    "lerp": lambda a: _lerp(_num(a, 0), _num(a, 1), _num(a, 2)),
     "lgamma": lambda a: tdc_math.lgamma(_num(a, 0)),
     "log": lambda a: tdc_math.log(_num(a, 0)),
     "log10": lambda a: tdc_math.log10(_num(a, 0)),
     "log1p": lambda a: tdc_math.log1p(_num(a, 0)),
     "log2": lambda a: tdc_math.log2(_num(a, 0)),
-    "pow": lambda a: tdc_math.pow(_num(a, 0), _num(a, 1)),
+    "pow": lambda a: decimals.power(_num(a, 0), _num(a, 1)),
     "sin": lambda a: tdc_math.sin(_num(a, 0)),
     "radians": lambda a: tdc_math.radians(_num(a, 0)),
     "sign": lambda a: tdc_math.sign(_num(a, 0)),
@@ -526,6 +524,10 @@ _FUNCTIONS: dict[str, Callable[[list], object]] = {
     "tanh": lambda a: tdc_math.tanh(_num(a, 0)),
     "tan": lambda a: tdc_math.tan(_num(a, 0)),
 }
+
+
+def _lerp(a: float, b: float, t: float) -> float:
+    return decimals.plus(decimals.times(a, decimals.minus(1.0, t)), decimals.times(b, t))
 
 
 def _member(dotted: str, has: Callable[[str], bool], value: Callable[[str], str]):
@@ -722,7 +724,7 @@ def _binary(op: str, left, right):
         ln = _numeric_operand(left)
         rn = _numeric_operand(right)
         if ln is not None and rn is not None:
-            return ln + rn
+            return decimals.plus(ln, rn)
         # One side is text, so the two are joined — whatever the other side is. A whole number
         # used to join (`Name + 5`) and a decimal to be refused (`Name + 5.5`). A calculation
         # with no answer stays one: `Name + 0/0` must not print the word "NaN".
@@ -732,16 +734,16 @@ def _binary(op: str, left, right):
     if op == "-":
         if whole:
             return _checked_int(whole[0] - whole[1])
-        return as_number(left) - as_number(right)
+        return decimals.minus(as_number(left), as_number(right))
     if op == "*":
         if whole:
             return _checked_int(whole[0] * whole[1])
-        return as_number(left) * as_number(right)
+        return decimals.times(as_number(left), as_number(right))
     if op == "/":
         # Division alone stays in floating point, always. It is not closed over the
         # whole numbers — 7/2 is not one — and a rule that came out exact only when
         # the division happened to be even would be a rule nobody could hold.
-        return _divide(as_number(left), as_number(right))
+        return decimals.divided_by(as_number(left), as_number(right))
     if op == "%":
         if whole and whole[1] != 0:
             # Euclidean, like the double path and like <mod> in compute.
@@ -893,32 +895,16 @@ def _nan(left, right) -> bool:
     return math.isnan(as_number(left)) or math.isnan(as_number(right))
 
 
-def _divide(a: float, b: float) -> float:
-    """JavaScript divides by zero to infinity rather than raising."""
-    if b == 0:
-        if a == 0 or math.isnan(a):
-            return math.nan
-        return math.copysign(math.inf, a) * math.copysign(1.0, b)
-    return a / b
-
-
 def _remainder(a: float, b: float) -> float:
     """The EUCLIDEAN remainder, always in ``[0, |b|)``.
 
     Not JavaScript's rule and not Python's either. The compute layer's ``<mod>`` already answered
     this question — ``mod(-3, 2)`` is 1 — and one engine must not give two answers depending on
-    which layer the author reached for. Same algorithm as ``euclidean_mod`` in ``compute/value``,
-    written for floats.
+    which layer the author reached for.
     """
     if b == 0:
         raise ValueError("the right side of % must not be zero")
-    if math.isnan(a) or math.isnan(b) or math.isinf(a):
-        return math.nan
-    if math.isinf(b):
-        return a
-    magnitude = abs(b)
-    r = math.fmod(a, magnitude)
-    return r + magnitude if r < 0 else r
+    return decimals.remainder(a, b)
 
 
 def _text(v) -> str:

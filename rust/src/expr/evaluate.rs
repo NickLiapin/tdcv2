@@ -12,6 +12,7 @@ use std::cmp::Ordering;
 use super::chain::{arms_of, chain_of};
 use super::moment::moment_of;
 use super::Expr;
+use crate::decimals;
 use crate::engine::{invalid, EngineResult};
 use crate::format::whitespace;
 use crate::generators::repeat;
@@ -315,9 +316,7 @@ fn euclidean_remainder(a: f64, b: f64) -> EngineResult<f64> {
     if b == 0.0 {
         return invalid("the right side of % must not be zero");
     }
-    let magnitude = b.abs();
-    let r = a % magnitude;
-    Ok(if r < 0.0 { r + magnitude } else { r })
+    Ok(decimals::remainder(a, b))
 }
 
 /// The functions an `if=` may call.
@@ -503,14 +502,17 @@ fn call_function(name: &str, args: &[V]) -> EngineResult<V> {
         // b at t=1 in 41 per cent of them.
         "lerp" => {
             let t = num(2)?;
-            V::Num(num(0)? * (1.0 - t) + num(1)? * t)
+            V::Num(decimals::plus(
+                decimals::times(num(0)?, decimals::minus(1.0, t)),
+                decimals::times(num(1)?, t),
+            ))
         }
         "lgamma" => V::Num(crate::math::lgamma(num(0)?)),
         "log" => V::Num(crate::math::log(num(0)?)),
         "log10" => V::Num(crate::math::log10(num(0)?)),
         "log1p" => V::Num(crate::math::log1p(num(0)?)),
         "log2" => V::Num(crate::math::log2(num(0)?)),
-        "pow" => V::Num(crate::math::pow(num(0)?, num(1)?)),
+        "pow" => V::Num(decimals::power(num(0)?, num(1)?)),
         "sin" => V::Num(crate::math::sin(num(0)?)),
         "radians" => V::Num(crate::math::radians(num(0)?)),
         "sign" => V::Num(crate::math::sign(num(0)?)),
@@ -611,7 +613,11 @@ fn sum_of(items: &[V]) -> EngineResult<V> {
             return Ok(V::Int(checked_int(narrow, wide)?));
         }
     }
-    Ok(V::Num(items.iter().map(as_number).sum()))
+    Ok(V::Num(decimals::total(&numbers_of(items))))
+}
+
+fn numbers_of(items: &[V]) -> Vec<f64> {
+    items.iter().map(as_number).collect()
 }
 
 /// The average. Always a double: a mean is a ratio, and ratios are not whole.
@@ -619,7 +625,7 @@ fn mean_of(items: &[V]) -> f64 {
     if items.is_empty() {
         return f64::NAN;
     }
-    items.iter().map(as_number).sum::<f64>() / items.len() as f64
+    decimals::average(&numbers_of(items))
 }
 
 /// The middle value; with an even count, the average of the two middle ones.
@@ -627,13 +633,13 @@ fn median_of(items: &[V]) -> f64 {
     if items.is_empty() {
         return f64::NAN;
     }
-    let mut sorted: Vec<f64> = items.iter().map(as_number).collect();
+    let mut sorted = numbers_of(items);
     sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(Ordering::Equal));
     let half = sorted.len() / 2;
     if sorted.len() % 2 == 1 {
         sorted[half]
     } else {
-        (sorted[half - 1] + sorted[half]) / 2.0
+        decimals::average(&sorted[half - 1..=half])
     }
 }
 
@@ -646,14 +652,7 @@ fn stddev_of(items: &[V]) -> f64 {
     if items.is_empty() {
         return f64::NAN;
     }
-    let values: Vec<f64> = items.iter().map(as_number).collect();
-    let average = values.iter().sum::<f64>() / values.len() as f64;
-    let variance = values
-        .iter()
-        .map(|v| (v - average) * (v - average))
-        .sum::<f64>()
-        / values.len() as f64;
-    crate::math::sqrt(variance)
+    decimals::standard_deviation(&numbers_of(items))
 }
 
 /// `A.B` is read three ways, in order: a compound field named "A.B"; else, when
@@ -718,7 +717,7 @@ fn binary_op(op: &str, left: &V, right: &V) -> EngineResult<V> {
                 // this hole -- `-`, `*`, `/` and `%` all go through `as_number` and were
                 // always right, which is why nothing else showed it.
                 match (numeric_operand(left), numeric_operand(right)) {
-                    (Some(a), Some(b)) => V::Num(a + b),
+                    (Some(a), Some(b)) => V::Num(decimals::plus(a, b)),
                     // One side is text, so the two are joined — whatever the other side is. A
                     // whole number used to join (`Name + 5`) and a decimal to be refused (`Name +
                     // 5.5`). A calculation with no answer stays one: `Name + 0/0` must not print
@@ -733,20 +732,20 @@ fn binary_op(op: &str, left: &V, right: &V) -> EngineResult<V> {
                 a.checked_sub(b),
                 i128::from(a) - i128::from(b),
             )?),
-            None => V::Num(as_number(left) - as_number(right)),
+            None => V::Num(decimals::minus(as_number(left), as_number(right))),
         },
         "*" => match both_whole(left, right) {
             Some((a, b)) => V::Int(checked_int(
                 a.checked_mul(b),
                 i128::from(a) * i128::from(b),
             )?),
-            None => V::Num(as_number(left) * as_number(right)),
+            None => V::Num(decimals::times(as_number(left), as_number(right))),
         },
         // Division alone stays in floating point, always. It is not closed over
         // the whole numbers — 7/2 is not one — and a rule that came out exact
         // only when the division happened to be even would be a rule nobody
         // could hold in their head.
-        "/" => V::Num(as_number(left) / as_number(right)),
+        "/" => V::Num(decimals::divided_by(as_number(left), as_number(right))),
         "%" => match both_whole(left, right) {
             // Euclidean, like the double path and like <mod> in compute.
             Some((a, b)) if b != 0 => {

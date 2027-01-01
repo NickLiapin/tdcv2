@@ -99,12 +99,15 @@ respuesta correcta, no una redondeada— y solo se vuelve aproximada cuando el c
 algo inexacto. Las reglas son las mismas que en todo el lenguaje de expresiones y están
 escritas en [Expresiones](../reference/expressions.mdx#números-enteros).
 
-:::caution[Dos fracciones rara vez son iguales]
-`0.1 + 0.2 == 0.3` es **falso**, aquí y en cualquier otro lenguaje, porque 0.1 no tiene
-forma binaria exacta. Es aritmética IEEE honesta, no una rareza de este motor —pero
-significa que una rama escrita como `if="A + B == 0.3"` puede no dispararse nunca. Compare
-con `<` y `>`, o redondee ambos lados primero.
-:::
+## Las fracciones se calculan como en papel
+
+`0.1 + 0.2` es `0.3`, `100 * 1.1` es `110`, y el 7,5 % de 747 es `56.025`, que `decimals="2"` imprime
+como `56.03`. Los números de hasta quince dígitos se suman, multiplican, dividen y comparan tal como
+están escritos, y `decimals=` redondea la mitad alejándose de cero.
+
+Una respuesta sin último dígito tiene que cortarse en algún punto. `1 / 49` guarda unos dieciséis
+dígitos, así que `1 / 49 * 49 == 1` es falso. Compare un resultado así con `<` y `>`, o redondéelo
+primero.
 
 ## Una fuente vacía da una respuesta vacía
 

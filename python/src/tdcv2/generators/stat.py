@@ -20,9 +20,9 @@ from __future__ import annotations
 
 import math
 
+from ..lib import decimals as lib_decimals
 from ..lib import numbers
 from ..lib.text import trim
-from ..math import tdc_math
 from . import accumulate as accumulate_gen
 
 OPS = ("sum", "mean", "median", "min", "max", "count", "stddev")
@@ -94,42 +94,22 @@ def statistic(values: list[str | None], op: str, decimals: int | None) -> str:
 
     figures = [float(v) for v in present]
     if op == "mean":
-        answer = _mean(figures)
+        answer = lib_decimals.average(figures)
     elif op == "median":
         answer = _median(figures)
     else:
-        answer = _stddev(figures)
+        answer = lib_decimals.standard_deviation(figures)
     return numbers.to_text(answer) if decimals is None else _fixed(answer, decimals)
-
-
-def _mean(values: list[float]) -> float:
-    return numbers.add_up(values) / len(values)
 
 
 def _median(values: list[float]) -> float:
     ordered = sorted(values)
     half = len(ordered) // 2
-    if len(ordered) % 2 == 1:
-        return ordered[half]
-    return (ordered[half - 1] + ordered[half]) / 2
-
-
-def _stddev(values: list[float]) -> float:
-    """The POPULATION standard deviation — divided by n, matching ``stddev()`` in an expression."""
-    average = _mean(values)
-    variance = numbers.add_up((v - average) * (v - average) for v in values) / len(values)
-    return tdc_math.sqrt(variance)
+    return lib_decimals.average(ordered[half if len(ordered) % 2 == 1 else half - 1 : half + 1])
 
 
 def _fixed(value: float, decimals: int) -> str:
-    """``decimals=`` applied to a standard deviation, a square root that has no exact text.
-
-    ``numbers.to_fixed`` and nothing hand-rolled, deliberately. Multiplying by 10^decimals and
-    flooring introduces a rounding error of its own before the rounding rule ever runs, so two
-    implementations could land on either side of a tie for the same input. ``to_fixed`` works on
-    the decimal expansion of the double itself and is what ``decimals=`` on ``<gen type="number">``
-    already uses, so the attribute means one thing across the whole engine rather than two.
-    """
+    """``decimals=`` applied to a standard deviation, a square root that has no exact text."""
     if math.isnan(value) or math.isinf(value):
         return numbers.to_text(value)
     return numbers.to_fixed(value, decimals)
