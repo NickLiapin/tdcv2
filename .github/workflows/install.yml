@@ -76,7 +76,7 @@ jobs:
           distribution: temurin
           java-version: "17"
       - if: matrix.what == 'rust'
-        uses: dtolnay/rust-toolchain@1.82
+        uses: dtolnay/rust-toolchain@1.120
       - name: Clone, build, and take the first steps
         run: node scripts/verify-source-install.mjs --only ${{ matrix.what }}
 
@@ -106,6 +106,6 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: dtolnay/rust-toolchain@1.82
+      - uses: dtolnay/rust-toolchain@1.120
       - name: Install all five and compare
         run: node scripts/verify-published.mjs
