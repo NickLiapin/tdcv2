@@ -93,6 +93,19 @@ jobs:
       - name: Test
         run: node scripts/five-ways.mjs --only rust
 
+  # The oldest compiler the crate promises (`rust-version` in Cargo.toml). `install.yml` builds on
+  # it too, but only when a packaging file changes, and a line of code can need a newer one.
+  rust-oldest:
+    name: Rust 1.82
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.82
+      - name: Check
+        run: cargo check --all-targets
+        working-directory: rust
+
   csharp:
     name: C#
     runs-on: ubuntu-latest

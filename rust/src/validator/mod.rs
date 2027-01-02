@@ -4028,7 +4028,7 @@ impl Validator<'_> {
     /// same text — a mask hides the digits that told them apart, `case` folds
     /// `ab` and `AB` together, `missing` writes the same blank on many rows,
     /// `repeat` turns the cell into a list.
-    const DROPPED_BY_UNIQ: [&str; 10] = [
+    const DROPPED_BY_UNIQ: [&'static str; 10] = [
         "mask",
         "case",
         "missing",

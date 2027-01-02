@@ -23,7 +23,6 @@
 //! disagree. Row output ignores `<block>` and the wrappers entirely — those
 //! describe a file format, and a row has no format.
 
-use crate::format::whitespace::Trimmed;
 use crate::output::atomic::Pending;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -1325,7 +1324,7 @@ fn total_memory() -> Option<u64> {
         let bytes = output
             .filter(|done| done.status.success())
             .and_then(|done| String::from_utf8(done.stdout).ok())
-            .and_then(|text| text.trimmed().parse::<u64>().ok());
+            .and_then(|text| crate::format::whitespace::trim(&text).parse::<u64>().ok());
         if let Some(bytes) = bytes.filter(|b| *b > 0) {
             return Some(bytes);
         }
