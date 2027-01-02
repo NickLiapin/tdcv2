@@ -3,6 +3,7 @@ package io.github.nickliapin.tdc.validator;
 import io.github.nickliapin.tdc.date.DateLocales;
 import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.lib.Numbers;
+import io.github.nickliapin.tdc.lib.References;
 import io.github.nickliapin.tdc.expr.Chain;
 import io.github.nickliapin.tdc.expr.MatchKey;
 import io.github.nickliapin.tdc.date.DateGen;
@@ -1048,9 +1049,6 @@ public final class Validator {
   private record PendingFilter(int at, Supplier<Diagnostic> decide) {}
 
   private final List<PendingFilter> pendingFilters = new ArrayList<>();
-
-  private static final java.util.regex.Pattern INTERPOLATION =
-      java.util.regex.Pattern.compile("\\$\\{\\{([^}]+)}}");
 
   /** {@code Pool.field} in a {@code filter=} — the qualified form that says what it means. */
   private static final java.util.regex.Pattern QUALIFIED_NAME =
@@ -3226,9 +3224,8 @@ public final class Validator {
     if (rowPools.isEmpty()) {
       return;
     }
-    java.util.regex.Matcher m = INTERPOLATION.matcher(text);
-    while (m.find()) {
-      String ref = Whitespace.trim(m.group(1).split("\\|", -1)[0]);
+    for (References.Written written : References.in(text)) {
+      String ref = Whitespace.trim(written.body().split("\\|", -1)[0]);
       int dot = ref.indexOf('.');
       if (dot < 0) {
         continue;
@@ -9187,9 +9184,11 @@ public final class Validator {
     if (customInject) {
       return;
     }
-    java.util.regex.Matcher m = INTERPOLATION.matcher(text);
-    while (m.find()) {
-      String[] parts = m.group(1).split("\\|", -1);
+    for (References.Written written : References.in(text)) {
+      if (written.body().isEmpty()) {
+        continue;
+      }
+      String[] parts = written.body().split("\\|", -1);
       String name = Whitespace.trim(parts[0]);
       if (poolReferences.contains(name)) {
         // A reference draws a whole MEMBER, so it has no single value to print. Without this it
@@ -9276,9 +9275,9 @@ public final class Validator {
     if (customInject) {
       return;
     }
-    java.util.regex.Matcher m = INTERPOLATION.matcher(text);
-    while (m.find()) {
-      for (String filter : io.github.nickliapin.tdc.format.Interpolate.filterTexts(m.group(1))) {
+    for (References.Written written : References.in(text)) {
+      for (String filter :
+          io.github.nickliapin.tdc.format.Interpolate.filterTexts(written.body())) {
         int colon = filter.indexOf(':');
         String kind = Whitespace.trim(colon < 0 ? filter : filter.substring(0, colon));
         String arg = colon < 0 ? null : filter.substring(colon + 1);

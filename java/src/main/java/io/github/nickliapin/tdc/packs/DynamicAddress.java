@@ -1,8 +1,9 @@
 package io.github.nickliapin.tdc.packs;
 
+import io.github.nickliapin.tdc.lib.References;
 import io.github.nickliapin.tdc.model.Config;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Pattern;
 
 /**
  * Which packs an address with a column in it — <code>person.${{Gender}}.firstName</code> — CAN
@@ -13,8 +14,6 @@ import java.util.regex.Pattern;
  */
 public final class DynamicAddress {
 
-  private static final Pattern COLUMN = Pattern.compile("\\$\\{\\{[^}]*\\}\\}");
-
   private DynamicAddress() {}
 
   /** A {@code <gen type="template">} whose address a column completes. */
@@ -24,7 +23,14 @@ public final class DynamicAddress {
 
   /** The text around the columns of the address. */
   public static String[] pieces(String address) {
-    return COLUMN.split(address, -1);
+    List<String> pieces = new ArrayList<>();
+    int from = 0;
+    for (References.Written written : References.in(address)) {
+      pieces.add(address.substring(from, written.start()));
+      from = written.end();
+    }
+    pieces.add(address.substring(from));
+    return pieces.toArray(new String[0]);
   }
 
   /** Whether {@code text} is the address with something, or nothing, where each column stands. */

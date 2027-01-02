@@ -6,16 +6,14 @@ any of them take this parameter, and can any of them not be built a row at a tim
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterable, Sequence
 from typing import TYPE_CHECKING
 
+from ..lib.references import references_in
 from .data_packs import locale_steps
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from ..model.config import Gen
-
-_COLUMN = re.compile(r"\$\{\{[^}]*\}\}")
 
 
 def is_dynamic_template(gen: Gen) -> bool:
@@ -25,7 +23,12 @@ def is_dynamic_template(gen: Gen) -> bool:
 
 def address_pieces(address: str) -> list[str]:
     """The text around the columns of the address."""
-    return _COLUMN.split(address)
+    pieces = []
+    at = 0
+    for _, start, end in references_in(address):
+        pieces.append(address[at:start])
+        at = end
+    return [*pieces, address[at:]]
 
 
 def fits(text: str, pieces: Sequence[str]) -> bool:

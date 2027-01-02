@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+using Tdcv2.Format;
 using Tdcv2.Model;
 
 namespace Tdcv2.Packs;
@@ -12,14 +12,24 @@ namespace Tdcv2.Packs;
 /// </remarks>
 internal static class DynamicAddress
 {
-    private static readonly Regex Column = new(@"\$\{\{[^}]*\}\}", RegexOptions.Compiled);
-
     /// <summary>A <c>&lt;gen type="template"&gt;</c> whose address a column completes.</summary>
     internal static bool IsDynamicTemplate(Gen gen) =>
         gen.Type == "template" && (gen.Attr("value") ?? "").Contains("${{");
 
     /// <summary>The text around the columns of the address.</summary>
-    internal static string[] Pieces(string address) => Column.Split(address);
+    internal static string[] Pieces(string address)
+    {
+        var pieces = new List<string>();
+        int from = 0;
+        foreach (WrittenReference written in References.In(address))
+        {
+            pieces.Add(address[from..written.Start]);
+            from = written.End;
+        }
+
+        pieces.Add(address[from..]);
+        return pieces.ToArray();
+    }
 
     /// <summary>
     /// Whether <paramref name="text"/> is the address with something, or nothing, written where

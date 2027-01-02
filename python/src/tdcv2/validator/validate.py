@@ -67,6 +67,7 @@ from ..generators import repeat as repeat_gen
 from ..generators import stat as stat_gen
 from ..generators.http_target import dot_segment_of
 from ..lib import numbers
+from ..lib.references import references_in
 from ..lib.text import pattern, trim
 from ..output import column_type
 from ..packs import DataPacks, pack_body, template_paths
@@ -762,7 +763,6 @@ GEN_TYPE_ORDER = (
 # The document versions this runtime understands.
 SUPPORTED_VERSION = "0.1.0"
 
-_INTERPOLATION = re.compile(r"\$\{\{([^}]+)}}")
 _VERSION = re.compile(r"^[0-9]+(?:\.[0-9]+)*$")
 
 
@@ -3262,8 +3262,8 @@ class _Validator:
         """
         if not self.row_pools:
             return
-        for match in _INTERPOLATED.finditer(text):
-            ref = trim(match.group(1).split("|")[0])
+        for written in references_in(text):
+            ref = trim(written.body.split("|")[0])
             pool, dot, field = ref.partition(".")
             if not dot:
                 continue
@@ -8709,8 +8709,10 @@ class _Validator:
         """
         if self.custom_inject:
             return
-        for m in _INTERPOLATION.finditer(text):
-            parts = m.group(1).split("|")
+        for written in references_in(text):
+            if written.body == "":
+                continue
+            parts = written.body.split("|")
             name = trim(parts[0])
             if name in self.pool_references:
                 # A reference draws a whole MEMBER, so it has no single value to print. Without
@@ -8797,8 +8799,8 @@ class _Validator:
         """
         if self.custom_inject:
             return
-        for m in _INTERPOLATION.finditer(text):
-            for filter_text in interpolate.filter_texts(m.group(1)):
+        for written in references_in(text):
+            for filter_text in interpolate.filter_texts(written.body):
                 colon = filter_text.find(":")
                 kind = trim(filter_text if colon < 0 else filter_text[:colon])
                 arg = None if colon < 0 else filter_text[colon + 1 :]
@@ -10540,9 +10542,6 @@ def _draws_counter(sequence) -> bool:
         a for a in (_attrs(tag.attr()) for tag in _child_elements(sequence)) if "name" not in a
     ]
     return len(drawn) == 1 and _is_counter_type(drawn[0].get("type"))
-
-
-_INTERPOLATED = re.compile(r"\$\{\{([^}]*)\}\}")
 
 
 def _member_pool_ref(node) -> str | None:

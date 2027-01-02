@@ -698,9 +698,6 @@ public sealed partial class Validator
     /// <summary>The document versions this runtime understands.</summary>
     private const string SupportedVersion = "0.1.0";
 
-    private static readonly Regex Interpolation =
-        new(@"\$\{\{([^}]+)}}", RegexOptions.Compiled);
-
     private static readonly Regex VersionText =
         new(@"^[0-9]+(?:\.[0-9]+)*$", RegexOptions.Compiled);
 
@@ -3072,9 +3069,9 @@ public sealed partial class Validator
             return;
         }
 
-        foreach (Match m in Regex.Matches(text, @"\$\{\{([^}]*)\}\}"))
+        foreach (WrittenReference written in References.In(text))
         {
-            string reference = m.Groups[1].Value.Split('|')[0].Trimmed();
+            string reference = written.Body.Split('|')[0].Trimmed();
             int dot = reference.IndexOf('.', StringComparison.Ordinal);
             if (dot < 0)
             {
@@ -11058,9 +11055,14 @@ public sealed partial class Validator
             return;
         }
 
-        foreach (Match m in Interpolation.Matches(text))
+        foreach (WrittenReference written in References.In(text))
         {
-            string[] parts = m.Groups[1].Value.Split('|');
+            if (written.Body.Length == 0)
+            {
+                continue;
+            }
+
+            string[] parts = written.Body.Split('|');
             string name = parts[0].Trimmed();
             if (_poolReferences.Contains(name))
             {
@@ -11150,9 +11152,9 @@ public sealed partial class Validator
             return;
         }
 
-        foreach (Match m in Interpolation.Matches(text))
+        foreach (WrittenReference written in References.In(text))
         {
-            foreach (string filter in Interpolate.FilterTexts(m.Groups[1].Value))
+            foreach (string filter in Interpolate.FilterTexts(written.Body))
             {
                 int colon = filter.IndexOf(':');
                 string kind = (colon < 0 ? filter : filter[..colon]).Trimmed();

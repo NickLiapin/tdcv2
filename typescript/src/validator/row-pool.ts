@@ -23,6 +23,7 @@ import type {
   SelfClosingElementContext,
 } from '../generated/TDCParser.js';
 import { attrValueRange, nodeRange } from '../errors/source-map.js';
+import { referencesIn } from '../lib/references.js';
 import {
   contentElements,
   elementKind,
@@ -248,8 +249,8 @@ export function checkRowPoolListRefs(
   diagnostics: Diagnostic[],
 ): void {
   if (rowPools.size === 0) return;
-  for (const m of text.matchAll(/\$\{\{([^}]*)\}\}/g)) {
-    const ref = (m[1] ?? '').split('|')[0]?.trim() ?? '';
+  for (const { body } of referencesIn(text)) {
+    const ref = body.split('|')[0]?.trim() ?? '';
     const dot = ref.indexOf('.');
     if (dot < 0) continue;
     const pool = ref.slice(0, dot);

@@ -1,5 +1,5 @@
-using System.Text.RegularExpressions;
 using Tdcv2.Expr;
+using Tdcv2.Format;
 using Tdcv2.Generators;
 
 namespace Tdcv2.Validation;
@@ -41,8 +41,6 @@ internal static class ReadAbove
     {
         internal IEnumerable<string> References => PoolReferences ?? Array.Empty<string>();
     }
-
-    private static readonly Regex AddressRef = new(@"\$\{\{([^}]*)\}\}", RegexOptions.Compiled);
 
     /// <summary><c>Doctor.dept</c> is readable as itself, and <c>Gender.Male</c> through its column.</summary>
     private static string RootOf(string name)
@@ -97,8 +95,8 @@ internal static class ReadAbove
 
     /// <summary>The columns a pack address reads, in the order it names them, without repeats.</summary>
     internal static IReadOnlyList<string> AddressColumns(string address) =>
-        AddressRef.Matches(address)
-            .Select(m => m.Groups[1].Value.Split('|')[0].Trimmed())
+        References.In(address)
+            .Select(written => written.Body.Split('|')[0].Trimmed())
             .Where(name => name.Length > 0)
             .Distinct(StringComparer.Ordinal)
             .ToList();

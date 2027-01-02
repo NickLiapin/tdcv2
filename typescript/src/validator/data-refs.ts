@@ -1,6 +1,7 @@
 import { applyMask } from '../format/transforms.js';
 import { type Diagnostic, closestMatch, nodeRange } from '../errors/index.js';
 import type { DataElementContext } from '../generated/TDCParser.js';
+import { referencesIn } from '../lib/references.js';
 
 import { BUILTIN_SEQUENCES } from './known.js';
 import { filterTexts } from '../processor/interpolate.js';
@@ -14,9 +15,6 @@ import {
   notDeclaredAbove,
   type PendingCaseData,
 } from './read-above.js';
-
-/** `${{Name}}` / `${{Name | filter}}` in a `<data>` body. */
-const INTERP_REF = /\$\{\{([^}]*)\}\}/g;
 
 /**
  * `${{Nmae}}` with no sequence of that name used to reach the OUTPUT verbatim —
@@ -86,8 +84,8 @@ export function checkBlockDataRefs(
 ): void {
   checkJsonLists(text, node, inject, lists, diagnostics, walked);
   if (inject !== '${{%}}') return;
-  for (const m of text.matchAll(INTERP_REF)) {
-    const ref = (m[1] ?? '').split('|')[0]?.trim() ?? '';
+  for (const { body } of referencesIn(text)) {
+    const ref = body.split('|')[0]?.trim() ?? '';
     if (ref === '') continue;
     if (records.includes(ref)) {
       const fields = declared
@@ -162,8 +160,7 @@ export function checkInterpolationFilters(
   diagnostics: Diagnostic[],
 ): void {
   if (inject !== '${{%}}') return;
-  for (const m of text.matchAll(INTERP_REF)) {
-    const content = m[1] ?? '';
+  for (const { body: content } of referencesIn(text)) {
     if (!content.includes('|')) continue;
     for (const piece of filterTexts(content)) {
       const colon = piece.indexOf(':');

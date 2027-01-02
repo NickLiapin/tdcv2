@@ -1,6 +1,7 @@
 package io.github.nickliapin.tdc.validator;
 
 import io.github.nickliapin.tdc.format.Whitespace;
+import io.github.nickliapin.tdc.lib.References;
 import io.github.nickliapin.tdc.expr.Chain;
 import io.github.nickliapin.tdc.expr.Expr;
 import java.util.ArrayList;
@@ -12,8 +13,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * What a column reads while it is being built has to be declared above it.
@@ -30,8 +29,6 @@ import java.util.regex.Pattern;
  * is drawn.
  */
 final class ReadAbove {
-
-  private static final Pattern ADDRESS_REF = Pattern.compile("\\$\\{\\{([^}]*)\\}\\}");
 
   private ReadAbove() {}
 
@@ -106,9 +103,8 @@ final class ReadAbove {
   /** The columns a pack address reads, in the order it names them, without repeats. */
   static Set<String> addressColumns(String address) {
     Set<String> names = new LinkedHashSet<>();
-    Matcher m = ADDRESS_REF.matcher(address);
-    while (m.find()) {
-      String name = Whitespace.trim(m.group(1).split("\\|", -1)[0]);
+    for (References.Written written : References.in(address)) {
+      String name = Whitespace.trim(written.body().split("\\|", -1)[0]);
       if (!name.isEmpty()) {
         names.add(name);
       }

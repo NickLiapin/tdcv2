@@ -543,6 +543,9 @@ of an object`, on the in-memory engine. It prints what the other four print.
 - **Python did not see `prev()` behind a sign.** `expr="-prev(A, 5)"` in the column `A` was refused with
   `TDC240`, and without `mode="sequential"` the run stopped where `check` should have said `TDC331`.
   Both work as in the other four languages now.
+- **`check` took the square of the length over a long run of `${{` that nothing closes.** 120,000
+  characters of them in a `<data>` or in the address of a pack took seconds, in all five languages. A
+  text is read once now. What is reported is the same.
 
 ## [0.8.0] — 2026-12-29
 

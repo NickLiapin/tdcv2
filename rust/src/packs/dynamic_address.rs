@@ -4,6 +4,7 @@
 //! does any of them take this parameter, and can any of them not be built a row at a time?
 
 use super::{locale_steps, DataPacks};
+use crate::format::references::references_in;
 use crate::model::Gen;
 
 /// A `<gen type="template">` whose address a column completes.
@@ -14,23 +15,12 @@ pub fn is_dynamic_template(gen: &Gen) -> bool {
 /// The text around each `${{…}}` of an address.
 pub fn pieces_of(address: &str) -> Vec<&str> {
     let mut pieces = Vec::new();
-    let mut rest = address;
     let mut from = 0;
-    while let Some(open) = rest[from..].find("${{").map(|at| at + from) {
-        let inner = &rest[open + 3..];
-        match inner
-            .find('}')
-            .filter(|&end| inner[end..].starts_with("}}"))
-        {
-            Some(end) => {
-                pieces.push(&rest[..open]);
-                rest = &inner[end + 2..];
-                from = 0;
-            }
-            None => from = open + 3,
-        }
+    for written in references_in(address) {
+        pieces.push(&address[from..written.start]);
+        from = written.end;
     }
-    pieces.push(rest);
+    pieces.push(&address[from..]);
     pieces
 }
 

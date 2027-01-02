@@ -5,11 +5,19 @@
  * does any of them take this parameter, and can any of them not be built a row at a time?
  */
 
+import { referencesIn } from '../lib/references.js';
+
 import { localeSteps } from './locales.js';
 
 /** The text around the columns of the address. */
 export function addressPieces(address: string): string[] {
-  return address.split(/\$\{\{[^}]*\}\}/);
+  const pieces: string[] = [];
+  let from = 0;
+  for (const { start, end } of referencesIn(address)) {
+    pieces.push(address.slice(from, start));
+    from = end;
+  }
+  return [...pieces, address.slice(from)];
 }
 
 /** Whether `text` is the address with something, or nothing, written where each column stands. */

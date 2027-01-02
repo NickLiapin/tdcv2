@@ -24,6 +24,7 @@ import { formatCandidates } from '../errors/suggestions.js';
 
 import { eachNode, pathOf } from '../expr/chain.js';
 import { parseExpression } from '../expr/parse.js';
+import { referencesIn } from '../lib/references.js';
 import { checkRecordRead } from './expr-reads.js';
 import { BUILTIN_SEQUENCES } from './known.js';
 import { checkTableRead, listSubjects } from './pool-reads.js';
@@ -123,12 +124,9 @@ export function notDeclaredAbove(
   };
 }
 
-/** `${{Name}}` / `${{Name | filter}}`, as a pack address writes it. */
-const ADDRESS_REF = /\$\{\{([^}]*)\}\}/g;
-
 /** The columns a pack address reads, in the order it names them, without repeats. */
 export function addressColumns(address: string): string[] {
-  const names = [...address.matchAll(ADDRESS_REF)].map((m) => (m[1] ?? '').split('|')[0]?.trim());
+  const names = referencesIn(address).map(({ body }) => body.split('|')[0]?.trim());
   return [...new Set(names.filter((n): n is string => n !== undefined && n !== ''))];
 }
 

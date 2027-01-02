@@ -16,10 +16,9 @@
 
 import { type Diagnostic, nodeRange } from '../errors/index.js';
 import type { DataElementContext, OpenCloseElementContext } from '../generated/TDCParser.js';
+import { referencesIn } from '../lib/references.js';
 import { contentElements, elementKind, elementName, extractAttrs } from '../processor/walk.js';
 import { DEFAULT_SEPARATOR } from '../sequence/repeat.js';
-
-const INTERP_REF = /\$\{\{([^}]*)\}\}/g;
 
 /** The `<sequence>`s of a container, those wrapped in `<uniq>`/`<distinct>` included. */
 function sequencesOf(container: OpenCloseElementContext): OpenCloseElementContext[] {
@@ -105,8 +104,8 @@ export function checkJsonLists(
   walked: readonly string[] = [],
 ): void {
   if (inject !== '${{%}}' || lists.size === 0) return;
-  for (const m of text.matchAll(INTERP_REF)) {
-    const [rawName, ...pieces] = (m[1] ?? '').split('|');
+  for (const { body } of referencesIn(text)) {
+    const [rawName, ...pieces] = body.split('|');
     const name = (rawName ?? '').trim();
     const separator = lists.get(name);
     if (separator === undefined || walked.includes(name)) continue;

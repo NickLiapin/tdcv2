@@ -1,6 +1,7 @@
 package io.github.nickliapin.tdc.validator;
 
 import io.github.nickliapin.tdc.format.Whitespace;
+import io.github.nickliapin.tdc.lib.References;
 import io.github.nickliapin.tdc.generators.Repeat;
 import io.github.nickliapin.tdc.parser.generated.TDCParser;
 import java.util.ArrayList;
@@ -9,8 +10,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * What a {@code <line each="…">} walks, and {@code | json} on a list — TDC312.
@@ -23,8 +22,6 @@ import java.util.regex.Pattern;
  * {@code check} says so, naming the separator to write.
  */
 final class JsonLists {
-  private static final Pattern INTERP_REF = Pattern.compile("\\$\\{\\{([^}]*)\\}\\}");
-
   private JsonLists() {}
 
   /**
@@ -92,9 +89,8 @@ final class JsonLists {
     if (lists.isEmpty()) {
       return out;
     }
-    Matcher m = INTERP_REF.matcher(text);
-    while (m.find()) {
-      String[] pieces = m.group(1).split("\\|", -1);
+    for (References.Written written : References.in(text)) {
+      String[] pieces = written.body().split("\\|", -1);
       String name = Whitespace.trim(pieces[0]);
       String separator = lists.get(name);
       if (separator == null || walked.contains(name)) {

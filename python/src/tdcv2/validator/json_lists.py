@@ -13,11 +13,8 @@ one ``<data>`` body against that map.
 
 from __future__ import annotations
 
-import re
-
+from ..lib.references import references_in
 from ..lib.text import trim
-
-_INTERP_REF = re.compile(r"\$\{\{([^}]*)\}\}")
 
 
 def _writable(separator: str) -> bool:
@@ -37,8 +34,8 @@ def check(text: str, lists: dict[str, str], walked=()) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
     if not lists:
         return out
-    for m in _INTERP_REF.finditer(text):
-        raw_name, *pieces = m.group(1).split("|")
+    for ref in references_in(text):
+        raw_name, *pieces = ref.body.split("|")
         name = trim(raw_name)
         separator = lists.get(name)
         if separator is None or name in walked:

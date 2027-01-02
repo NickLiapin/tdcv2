@@ -31,6 +31,7 @@ pub use run_agrees::named_engine_refuses;
 use run_agrees::{laid_out_on_disk, position_names, quoted_text, why_held};
 
 use crate::expr::match_key::match_key;
+use crate::format::references::references_in;
 use crate::format::whitespace::{self, Trimmed};
 use crate::model::RowPoolCount;
 use crate::sequence::pool;
@@ -9350,7 +9351,7 @@ impl Validator<'_> {
             return;
         }
         for body in interpolations(text) {
-            for filter in interpolate::filter_texts(&body) {
+            for filter in interpolate::filter_texts(body) {
                 let colon = filter.find(':');
                 let kind = match colon {
                     Some(c) => &filter[..c],
@@ -10791,31 +10792,12 @@ fn json_lists(
     out
 }
 
-/// The `${{…}}` bodies in a piece of text — `\$\{\{([^}]+)}}` read by hand.
-fn interpolations(text: &str) -> Vec<String> {
-    let chars: Vec<char> = text.chars().collect();
-    let mut result = Vec::new();
-    let mut i = 0;
-    while i + 3 < chars.len() {
-        if chars[i] != '$' || chars[i + 1] != '{' || chars[i + 2] != '{' {
-            i += 1;
-            continue;
-        }
-        // `[^}]+` — the body stops at the first closing brace, so an unbalanced
-        // marker is simply not a marker.
-        let start = i + 3;
-        let mut end = start;
-        while end < chars.len() && chars[end] != '}' {
-            end += 1;
-        }
-        if end > start && end + 1 < chars.len() && chars[end + 1] == '}' {
-            result.push(chars[start..end].iter().collect());
-            i = end + 2;
-        } else {
-            i += 1;
-        }
-    }
-    result
+/// The `${{…}}` bodies in a piece of text, the ones that say something.
+fn interpolations(text: &str) -> impl Iterator<Item = &str> {
+    references_in(text)
+        .into_iter()
+        .map(|written| written.body)
+        .filter(|body| !body.is_empty())
 }
 
 /// How many different values this generator can offer, when the config alone says so.

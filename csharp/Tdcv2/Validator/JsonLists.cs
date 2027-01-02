@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+using Tdcv2.Format;
 using Tdcv2.Generators;
 
 namespace Tdcv2.Validation;
@@ -16,8 +16,6 @@ namespace Tdcv2.Validation;
 /// </remarks>
 internal static class JsonLists
 {
-    private static readonly Regex InterpRef = new(@"\$\{\{([^}]*)\}\}", RegexOptions.Compiled);
-
     /// <summary>
     /// The names a <c>&lt;line each="…"&gt;</c> or <c>&lt;group each="…"&gt;</c> walks, at any
     /// depth — a pool among them is read by being printed.
@@ -103,9 +101,9 @@ internal static class JsonLists
             return result;
         }
 
-        foreach (Match m in InterpRef.Matches(text))
+        foreach (WrittenReference written in References.In(text))
         {
-            string[] pieces = m.Groups[1].Value.Split('|');
+            string[] pieces = written.Body.Split('|');
             string name = pieces[0].Trimmed();
             if (!lists.TryGetValue(name, out string? separator) || walked.Contains(name))
             {

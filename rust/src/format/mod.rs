@@ -4,5 +4,6 @@
 pub mod interpolate;
 pub mod mask;
 pub mod plain_text;
+pub(crate) mod references;
 pub mod transforms;
 pub mod whitespace;
