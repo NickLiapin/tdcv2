@@ -20,13 +20,7 @@ import { extractSequenceSpecs } from '../sequence/index.js';
 import { extractPoolSpecs } from '../sequence/pool.js';
 import { splitCell } from '../sequence/repeat.js';
 
-import {
-  isListType,
-  isMapType,
-  parseColumnType,
-  type ColumnType,
-  type OutputColumnType,
-} from './column-type.js';
+import { isListType, isMapType, parseColumnType, type OutputColumnType } from './column-type.js';
 import { parseMapCell } from './parquet/map.js';
 import { extractDeclaredColumns, type DeclaredColumn } from './columns.js';
 import { BlankCells } from './blank-cells.js';
@@ -43,7 +37,7 @@ import {
 } from './parquet/writer.js';
 
 /** Untyped columns fall back to text — never guess, a string never corrupts data. */
-const DEFAULT_TYPE: ColumnType = parseColumnType('string');
+const DEFAULT_TYPE = parseColumnType('string');
 
 /**
  * Rows per row group. Bounds peak memory, lets readers skip whole groups — and

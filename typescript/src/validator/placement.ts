@@ -17,9 +17,7 @@ import { elementKind, elementName } from '../processor/walk.js';
 
 /** Underlying context of any child element — incl. `<map>`, which elementKind skips. */
 export function childNode(el: ElementContext): ParserRuleContext | null {
-  return (
-    el.mapElement() ?? el.dataElement() ?? el.openCloseElement() ?? el.selfClosingElement() ?? null
-  );
+  return el.mapElement() ?? el.dataElement() ?? el.openCloseElement() ?? el.selfClosingElement();
 }
 
 /** Tag name of any child — `'data'`/`'map'` or the element name; null for a whitespace node. */

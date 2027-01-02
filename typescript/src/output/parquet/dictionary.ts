@@ -70,7 +70,7 @@ export function buildDictionary(
 
   const seen = new Map<string, number>();
   const values: TypedValue[] = [];
-  const indices: number[] = new Array<number>(present.length);
+  const indices = new Array<number>(present.length);
 
   for (let i = 0; i < present.length; i++) {
     const value = present[i] ?? null;

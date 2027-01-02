@@ -27,7 +27,6 @@ import {
   PARQUET_MAGIC,
   shiftChunks,
   type GroupMeta,
-  type ParquetSchemaColumn,
 } from '../output/parquet/writer.js';
 import { parquetRowGroupCount, parquetSchemaOf } from '../output/render-parquet.js';
 import { parseStrict } from '../parser/index.js';
@@ -80,7 +79,7 @@ export { parquetJobLimit } from './parallel-plan.js';
 /** Generate to `destFd` across worker threads. */
 export async function runParquetParallel(params: ParquetParallelParams): Promise<void> {
   const document = parseStrict(params.source);
-  const schema: readonly ParquetSchemaColumn[] = parquetSchemaOf(document, {
+  const schema = parquetSchemaOf(document, {
     seed: params.seed,
     count: params.count,
     now: params.now,

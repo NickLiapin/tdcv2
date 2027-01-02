@@ -148,7 +148,7 @@ export function parseRegexProgram(
 export function regexGenerator(attrs: RegexGenAttrs): Generator {
   const program = parseRegex(attrs.pattern, parseRegexMaxLength(attrs.regexMaxLength));
   return (count, prng) => {
-    const out: string[] = new Array<string>(count);
+    const out = new Array<string>(count);
     for (let i = 0; i < count; i++) {
       out[i] = generateNode(program.root, { captures: [] }, prng);
     }

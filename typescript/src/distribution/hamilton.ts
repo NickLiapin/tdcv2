@@ -58,7 +58,7 @@ export function computeCountsPerValue(
   prng: () => number,
 ): number[] {
   const cardPercent = 100 / count;
-  const truncCounts: number[] = new Array<number>(percents.length);
+  const truncCounts = new Array<number>(percents.length);
   const fracRemainders: number[] = new Array<number>(percents.length);
 
   let filled = 0;

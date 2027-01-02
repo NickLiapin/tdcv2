@@ -231,6 +231,6 @@ const randomSeed = (): string => randomBytes(8).toString('hex');
  * `tdc.seed(...)` and `tdc.locale(...)` each return a NEW quick object and
  * change nothing globally, so two tests can hold different seeds at once.
  */
-export const tdc: QuickTdc = makeQuick(randomSeed(), undefined);
+export const tdc = makeQuick(randomSeed(), undefined);
 
 export { TdcQuickError as QuickError };

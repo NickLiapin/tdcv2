@@ -188,7 +188,7 @@ export function registerFormula(
             if (i === 0) return undefined;
             if (name === spec.name) return values[i - 1];
             const seq = registry[name];
-            return seq ? (sequenceValueAt(seq, i - 1) ?? undefined) : undefined;
+            return seq ? sequenceValueAt(seq, i - 1) : undefined;
           };
     const answer = evaluateValueInScope(expr, rowScope(registry, i, read), previousRow);
     // A column this row does not have is not a zero. `parent=` leaves a cell

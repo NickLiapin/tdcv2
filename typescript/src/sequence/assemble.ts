@@ -36,7 +36,7 @@ export function assembleAt(
   produced: readonly string[],
   count: number,
 ): Sequence {
-  const values: (string | undefined)[] = new Array<string | undefined>(count).fill(undefined);
+  const values = new Array<string | undefined>(count).fill(undefined);
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
     if (row !== undefined) values[row] = produced[i];

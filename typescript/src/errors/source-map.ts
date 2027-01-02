@@ -30,7 +30,7 @@ export interface Range extends Pos {
 
 /** Position of the first token of a node. Zero-fallback for paranoia. */
 export function nodePos(node: ParserRuleContext): Pos {
-  const t: Token | undefined = node.start ?? undefined;
+  const t = node.start ?? undefined;
   return {
     line: t?.line ?? 1,
     column: t?.column ?? 0,
@@ -45,7 +45,7 @@ export function nodePos(node: ParserRuleContext): Pos {
  */
 export function nodeRange(node: ParserRuleContext): Range {
   const start: Token | undefined = node.start ?? undefined;
-  const stop: Token | undefined = node.stop ?? start ?? undefined;
+  const stop: Token | undefined = node.stop ?? start;
 
   const line = start?.line ?? 1;
   const column = start?.column ?? 0;

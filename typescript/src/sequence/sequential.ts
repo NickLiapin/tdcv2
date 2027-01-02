@@ -113,7 +113,7 @@ export function walkedValueAt(
  * validator refuses it (`TDC254`) rather than inventing one.
  */
 function sequentialRow(list: readonly string[], row: number, n: number, cycle: boolean): string[] {
-  const out: string[] = new Array<string>(n);
+  const out = new Array<string>(n);
   for (let k = 0; k < n; k++) {
     const at = row * n + k;
     // The bound is checked here rather than in `sequentialIndex`, because with a

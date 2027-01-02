@@ -106,7 +106,7 @@ const REGISTRY = new Map<string, AlphabetDefinition>(
   DEFINITIONS.map((definition) => [definition.name, definition]),
 );
 
-export const ALPHABET_DEFINITIONS: readonly AlphabetDefinition[] = DEFINITIONS;
+export const ALPHABET_DEFINITIONS = DEFINITIONS;
 export const ALPHABET_NAMES: readonly string[] = DEFINITIONS.map((definition) => definition.name);
 
 export function resolveAlphabet(name: string): AlphabetDefinition | undefined {

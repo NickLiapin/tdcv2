@@ -12,7 +12,6 @@ import {
   Token,
   type ATNSimulator,
   type Parser,
-  type ParserRuleContext,
   type RecognitionException,
   type Recognizer,
 } from 'antlr4ng';
@@ -39,7 +38,7 @@ export const TAG_RULES: Record<string, string | undefined> = {
  * stands — a wrong guess about which tag is open would be worse than jargon.
  */
 function enclosingOpenTag(parser: Parser): string | undefined {
-  let ctx: ParserRuleContext | null = parser.context;
+  let ctx = parser.context;
   while (ctx !== null) {
     const rule = parser.ruleNames[ctx.ruleIndex];
     if (rule !== undefined && rule in TAG_RULES) {

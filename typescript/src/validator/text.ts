@@ -80,7 +80,7 @@ export function warnOnInferredZeros(
 ): void {
   const zeros = inferredZeros(mask, values.length);
   if (zeros.length === 0) return;
-  const named = zeros.map((i: number) => `"${values[i] ?? ''}"`).join(', ');
+  const named = zeros.map((i) => `"${values[i] ?? ''}"`).join(', ');
   diagnostics.push({
     severity: 'warning',
     source: 'validator',

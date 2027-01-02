@@ -109,7 +109,7 @@ export function loosestInBody(
   const body = laysOutBody(gen, build.packs, locale) && packBodyParts(gen, build.packs, locale);
   if (!body || !body.sequences.every((spec) => builtByRow(spec, build, locale))) return DEALT;
   const firm = rowDeciders(body.sequences);
-  let loosest: Firmness = DEALT;
+  let loosest = DEALT;
   for (const spec of body.sequences) {
     if (firm.has(spec)) continue;
     for (const one of gensOf(spec)) {
@@ -203,7 +203,7 @@ type BodyCell = (place: number) => {
 function bodyCell(body: PackBody, column: BodyColumn, stream: string): BodyCell {
   const { sequences, output, inject } = body;
   const { seed, streamId, locale, now, total, packs, dataSources, regexMaxLength } = column;
-  let loosest: Firmness = FIXED;
+  let loosest = FIXED;
   const met = (looseness: Firmness): void => {
     if (looseness > loosest) loosest = looseness;
   };

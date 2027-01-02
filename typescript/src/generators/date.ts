@@ -82,7 +82,7 @@ export function dateGenerator(
   const plan = buildDatePlan(attrs, locale, now);
   const parts = instantsOut ? partsOf(plan.format) : 0;
   return (count, prng) => {
-    const out: string[] = new Array<string>(count);
+    const out = new Array<string>(count);
     for (let i = 0; i < count; i++) {
       const value = plan.kind === 'fixed' ? plan.fixed : pickRangeDate(plan, prng);
       if (!value) throw new DateRuntimeError('date generator: invalid generation plan');

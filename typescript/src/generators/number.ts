@@ -403,7 +403,7 @@ export function numberGenerator(attrs: NumberGenAttrs): Generator {
   if (decimals > 0 && ranges.length > 0 && allowed === undefined) {
     const draw = randomDecimalFromRanges(ranges, decimals);
     return (count, prng) => {
-      const out: string[] = new Array<string>(count);
+      const out = new Array<string>(count);
       for (let i = 0; i < count; i++) out[i] = draw(prng);
       return out;
     };
@@ -421,7 +421,7 @@ export function numberGenerator(attrs: NumberGenAttrs): Generator {
   };
 
   return (count, prng) => {
-    const out: string[] = new Array<string>(count);
+    const out = new Array<string>(count);
     const widths = materializeWidths(count, lengthChoices, attrs.percent, prng);
     for (let i = 0; i < count; i++) {
       const width = widths[i] ?? 0;
@@ -472,7 +472,7 @@ function randomLengthChoices(
   const first = choices[0];
   if (!first) return [];
   if (choices.length === 1) return new Array<NumberLengthChoice>(count).fill(first);
-  const out: NumberLengthChoice[] = new Array<NumberLengthChoice>(count);
+  const out = new Array<NumberLengthChoice>(count);
   for (let i = 0; i < count; i++) {
     out[i] = choices[randomInt(prng, 0, choices.length)] ?? first;
   }

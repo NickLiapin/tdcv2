@@ -45,7 +45,7 @@ export function textWithPercents(
  */
 export function textUniform(values: readonly string[]): Generator {
   return (count, prng) => {
-    const out: string[] = new Array<string>(count);
+    const out = new Array<string>(count);
     for (let i = 0; i < count; i++) {
       out[i] = randomPick(prng, values);
     }

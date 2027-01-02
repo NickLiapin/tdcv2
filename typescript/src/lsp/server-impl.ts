@@ -24,25 +24,17 @@
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import {
   type CompletionItem as ProtocolCompletionItem,
-  type CompletionParams,
   createConnection,
-  type DefinitionParams,
   type Diagnostic as ProtocolDiagnostic,
-  type DocumentFormattingParams,
   type Hover as ProtocolHover,
-  type HoverParams,
   type InitializeParams,
   type InitializeResult,
   type Location,
   LSPErrorCodes,
   MarkupKind,
   ProposedFeatures,
-  type PrepareRenameParams,
   type Range as ProtocolRange,
-  type ReferenceParams,
-  type RenameParams,
   ResponseError,
-  type TextDocumentChangeEvent,
   TextDocuments,
   TextDocumentSyncKind,
   type TextEdit as ProtocolTextEdit,
@@ -71,7 +63,7 @@ let workspaceFolders: InitializeParams['workspaceFolders'];
 
 const scope = (uri: string): DocumentScope => scopeOf(uri, workspaceFolders ?? undefined);
 
-connection.onInitialize((params: InitializeParams): InitializeResult => {
+connection.onInitialize((params): InitializeResult => {
   workspaceFolders = params.workspaceFolders;
   return {
     capabilities: {
@@ -86,7 +78,7 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
   };
 });
 
-connection.onDocumentFormatting((params: DocumentFormattingParams): ProtocolTextEdit[] => {
+connection.onDocumentFormatting((params): ProtocolTextEdit[] => {
   const doc = documents.get(params.textDocument.uri);
   if (!doc) return [];
   const text = doc.getText();
@@ -101,7 +93,7 @@ connection.onDocumentFormatting((params: DocumentFormattingParams): ProtocolText
   ];
 });
 
-connection.onCompletion((params: CompletionParams): ProtocolCompletionItem[] => {
+connection.onCompletion((params): ProtocolCompletionItem[] => {
   const doc = documents.get(params.textDocument.uri);
   if (!doc) return [];
   const packAddresses = packs.infosFor(scope(doc.uri).packRoots);
@@ -129,7 +121,7 @@ function publish(doc: TextDocument): void {
   void connection.sendDiagnostics({ uri: doc.uri, diagnostics });
 }
 
-connection.onHover((params: HoverParams): ProtocolHover | null => {
+connection.onHover((params): ProtocolHover | null => {
   const doc = documents.get(params.textDocument.uri);
   if (!doc) return null;
   const hover = computeHover(doc.getText(), params.position);
@@ -138,14 +130,14 @@ connection.onHover((params: HoverParams): ProtocolHover | null => {
     : null;
 });
 
-connection.onDefinition((params: DefinitionParams): Location | null => {
+connection.onDefinition((params): Location | null => {
   const doc = documents.get(params.textDocument.uri);
   if (!doc) return null;
   const range = computeDefinition(doc.getText(), params.position);
   return range ? { uri: params.textDocument.uri, range } : null;
 });
 
-connection.onReferences((params: ReferenceParams): Location[] => {
+connection.onReferences((params): Location[] => {
   const doc = documents.get(params.textDocument.uri);
   if (!doc) return [];
   return computeReferences(doc.getText(), params.position).map((range) => ({
@@ -154,12 +146,12 @@ connection.onReferences((params: ReferenceParams): Location[] => {
   }));
 });
 
-connection.onPrepareRename((params: PrepareRenameParams): ProtocolRange | null => {
+connection.onPrepareRename((params): ProtocolRange | null => {
   const doc = documents.get(params.textDocument.uri);
   return doc ? computeRenameTarget(doc.getText(), params.position) : null;
 });
 
-connection.onRenameRequest((params: RenameParams): WorkspaceEdit | null | ResponseError => {
+connection.onRenameRequest((params): WorkspaceEdit | null | ResponseError => {
   const doc = documents.get(params.textDocument.uri);
   if (!doc) return null;
   try {
@@ -174,7 +166,7 @@ connection.onRenameRequest((params: RenameParams): WorkspaceEdit | null | Respon
   }
 });
 
-documents.onDidChangeContent((event: TextDocumentChangeEvent<TextDocument>) => {
+documents.onDidChangeContent((event) => {
   publish(event.document);
 });
 

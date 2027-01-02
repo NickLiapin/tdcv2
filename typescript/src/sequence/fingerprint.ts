@@ -190,7 +190,7 @@ function writeSortedBatch(batch: Batch, path: string): void {
    * certain it agrees, instead of reproducing a comparator.
    */
   const { hi, lo, index } = batch;
-  perm.sort((a: number, b: number) => {
+  perm.sort((a, b) => {
     const ha = hi[a] ?? 0;
     const hb = hi[b] ?? 0;
     if (ha !== hb) return ha - hb;

@@ -101,7 +101,7 @@ function finishedValues(
   const decks = fateDecks(modifiers, () => ({ seed, streamId }));
   const numberOf = (i: number): number => domain.popIndexAt(i) ?? 0;
   // A condition on the value asks for it before the cell does.
-  const rawAt = lastRow((i: number) => sequenceValueAt(raw, i));
+  const rawAt = lastRow((i) => sequenceValueAt(raw, i));
   const isSpiked = (i: number): boolean => anomaly !== undefined && decks.spiked(numberOf(i));
   const picks =
     missing?.when === undefined

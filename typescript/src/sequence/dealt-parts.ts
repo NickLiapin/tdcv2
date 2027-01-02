@@ -106,7 +106,7 @@ export function firmnessOfPart(
 
 /** How loose the loosest generator of a cell is; `FIXED` when there is none. */
 export function loosest({ parts }: CellParts, firmnessOfGen: (gen: GenSpec) => Firmness): Firmness {
-  let most: Firmness = FIXED;
+  let most = FIXED;
   for (const part of parts) {
     if (part.kind !== 'gen') continue;
     const firmness = firmnessOfPart(part, firmnessOfGen);

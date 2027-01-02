@@ -226,7 +226,7 @@ export function fileUniform(
     throw new Error(`file generator: list at "${path}" is empty`);
   }
   return (count, prng) => {
-    const out: string[] = new Array<string>(count);
+    const out = new Array<string>(count);
     for (let i = 0; i < count; i++) {
       out[i] = randomPick(prng, values);
     }

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Diagnostic } from '../../src/errors/index.js';
 import { parse } from '../../src/parser/index.js';
 import { validate } from '../../src/validator/index.js';
 
@@ -13,7 +12,7 @@ import { validate } from '../../src/validator/index.js';
 
 function codes(seq: string): string[] {
   const src = `<tdc><env count="2" seed="s">${seq}</env><block><line><data>_</data></line></block></tdc>`;
-  return [...validate(parse(src).tree).diagnostics].map((d: Diagnostic) => d.code ?? '');
+  return [...validate(parse(src).tree).diagnostics].map((d) => d.code ?? '');
 }
 
 describe('validator — http generator', () => {

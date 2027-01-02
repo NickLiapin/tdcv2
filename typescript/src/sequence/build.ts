@@ -411,7 +411,7 @@ export function runGenerator(
   };
   const registry = buildSequences(body.sequences, count, prng, locale, now, own);
   enforceValid(body, registry, count, prng, locale, now, own);
-  const out: string[] = new Array<string>(count);
+  const out = new Array<string>(count);
   for (let i = 0; i < count; i++) {
     out[i] = interpolate(body.output, body.inject, i, registry);
   }

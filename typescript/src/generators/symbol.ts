@@ -67,7 +67,7 @@ export function symbolGenerator(attrs: SymbolGenAttrs): Generator {
   const chars = resolveSymbolChars(attrs);
   const length = parseSymbolLength(attrs.length);
   return (count, prng) => {
-    const out: string[] = new Array<string>(count);
+    const out = new Array<string>(count);
     for (let i = 0; i < count; i++) {
       let value = '';
       for (let pos = 0; pos < length; pos++) value += randomPick(prng, chars);

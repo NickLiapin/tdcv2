@@ -52,7 +52,7 @@ const TRANSFORM_ARGS = new Map<string, readonly number[]>([
 
 /** Parse an SVG `transform` attribute (a chain of primitives) into one matrix. */
 export function parseTransform(raw: string): Matrix {
-  let m: Matrix = IDENTITY;
+  let m = IDENTITY;
   if (trimmed(raw) === 'none') return m;
   const r = new SvgNumbers(raw, 'transform');
   r.space();
